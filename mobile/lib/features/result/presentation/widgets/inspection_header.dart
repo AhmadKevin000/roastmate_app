@@ -9,11 +9,15 @@ class InspectionHeader extends StatelessWidget {
   final String batchName;
   final String analyzedAgo;
 
+  /// Non-null → ikon edit tampil di samping nama; dipanggil saat ditekan.
+  final VoidCallback? onEditName;
+
   const InspectionHeader({
     Key? key,
     required this.batchLabel,
     required this.batchName,
     required this.analyzedAgo,
+    this.onEditName,
   }) : super(key: key);
 
   @override
@@ -31,22 +35,49 @@ class InspectionHeader extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: RoastmateColors.surfaceContainer,
-                        borderRadius: BorderRadius.circular(RoastmateRadius.micro),
+                        borderRadius: BorderRadius.circular(
+                          RoastmateRadius.micro,
+                        ),
                       ),
                       child: Text(
                         batchLabel,
-                        style: RoastmateText.labelMd.copyWith(color: RoastmateColors.textPrimary),
+                        style: RoastmateText.labelMd.copyWith(
+                          color: RoastmateColors.textPrimary,
+                        ),
                       ),
                     ),
                     const SizedBox(width: RoastmateSpacing.sm),
                     Expanded(
-                      child: Text(
-                        batchName,
-                        style: RoastmateText.titleSm.copyWith(color: RoastmateColors.textPrimary),
-                        overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              batchName,
+                              style: RoastmateText.titleSm.copyWith(
+                                color: RoastmateColors.textPrimary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (onEditName != null)
+                            GestureDetector(
+                              onTap: onEditName,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: Icon(
+                                  Icons.edit,
+                                  size: 16,
+                                  color: RoastmateColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -54,7 +85,9 @@ class InspectionHeader extends StatelessWidget {
                 const SizedBox(height: RoastmateSpacing.xs),
                 Text(
                   analyzedAgo,
-                  style: RoastmateText.bodySm.copyWith(color: RoastmateColors.textSecondary),
+                  style: RoastmateText.bodySm.copyWith(
+                    color: RoastmateColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -63,11 +96,22 @@ class InspectionHeader extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text("Ekspor CSV akan tersedia di versi berikutnya")),
+                const SnackBar(
+                  content: Text("Ekspor CSV akan tersedia di versi berikutnya"),
+                ),
               );
             },
-            icon: const Icon(Icons.share, size: 16, color: RoastmateColors.textPrimary),
-            label: Text("Ekspor", style: RoastmateText.labelMd.copyWith(color: RoastmateColors.textPrimary)),
+            icon: const Icon(
+              Icons.share,
+              size: 16,
+              color: RoastmateColors.textPrimary,
+            ),
+            label: Text(
+              "Ekspor",
+              style: RoastmateText.labelMd.copyWith(
+                color: RoastmateColors.textPrimary,
+              ),
+            ),
             style: OutlinedButton.styleFrom(
               foregroundColor: RoastmateColors.textPrimary,
               side: const BorderSide(color: RoastmateColors.borderDefault),
@@ -77,7 +121,7 @@ class InspectionHeader extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
               minimumSize: const Size(0, 36),
             ),
-          )
+          ),
         ],
       ),
     );

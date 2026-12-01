@@ -166,7 +166,7 @@ void main() {
       expect(summary.recentAnalyses.single.species, SpeciesLabels.unknown);
     });
 
-    test('created_at rusak ditolak, bukan diam-diam jadi epoch', () async {
+    test('created_at rusak ditoleransi: kartu tampil tanpa label tanggal', () async {
       final source = _FakeSummarySource(
         AnalysisSummarySnapshot(
           totalAnalyses: 1,
@@ -176,7 +176,9 @@ void main() {
         ),
       );
 
-      expect(HomeRepository(source).loadSummary(), throwsFormatException);
+      final summary = await HomeRepository(source).loadSummary();
+      expect(summary.recentAnalyses.single.createdAt, isNull);
+      expect(summary.recentAnalyses.single.shortDateLabel, isEmpty);
     });
 
     test('error dari sumber data diteruskan ke pemanggil', () async {

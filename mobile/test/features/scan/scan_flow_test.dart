@@ -135,9 +135,20 @@ void main() {
 
       expect(find.text('RESULT:Gayo Natural'), findsOneWidget);
 
+      // Scan sukses → Detail Inspeksi diminta membuka dialog nama batch.
+      expect(
+        ProviderScope.containerOf(
+          tester.element(find.text('RESULT:Gayo Natural')),
+        ).read(promptBatchNameProvider),
+        isTrue,
+      );
+
       // Simpan cloud gagal (tanpa user) → antrean + snackbar, layar hasil
       // tetap terbuka dari data in-memory (AC-04).
-      expect(find.text('Analisis akan dikirim saat koneksi kembali.'), findsOneWidget);
+      expect(
+        find.text('Analisis akan dikirim saat koneksi kembali.'),
+        findsOneWidget,
+      );
 
       // Layar kamera harus keluar dari stack (kamera dilepas) — bukan tetap
       // aktif di belakang halaman hasil.

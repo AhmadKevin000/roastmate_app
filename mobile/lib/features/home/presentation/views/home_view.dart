@@ -312,7 +312,7 @@ class HomePage extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () => context.push('/scan/setup'),
+                  onPressed: () => context.push('/scan'),
                   icon: const Icon(Icons.camera_alt, color: _primary),
                   label: const Text(
                     'Mulai Scan',

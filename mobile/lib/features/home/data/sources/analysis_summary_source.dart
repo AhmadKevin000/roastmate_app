@@ -6,6 +6,10 @@ import '../../../analysis/data/sources/cloud_data_client.dart';
 /// Jumlah kartu "Analisis Terakhir" di Beranda.
 const int kHomeRecentLimit = 3;
 
+/// Jendela baris yang diambil sebelum sort client-side. created_at bertipe
+/// TEXT berformat campuran — ORDER BY string di server tidak kronologis.
+const int kHomeRecentWindow = 200;
+
 /// Potret agregat analisis untuk Beranda (tipe primitif, mudah dites).
 class AnalysisSummarySnapshot {
   const AnalysisSummarySnapshot({
@@ -38,7 +42,10 @@ class CloudAnalysisSummarySource implements AnalysisSummarySource {
   Future<AnalysisSummarySnapshot> fetchSummary({
     int recentLimit = kHomeRecentLimit,
   }) async {
-    final stats = await _client.callRpc('user_stats', const <String, Object?>{});
+    final stats = await _client.callRpc(
+      'user_stats',
+      const <String, Object?>{},
+    );
     final map = stats is Map ? stats : <Object?, Object?>{};
     final total = (map['total_scans'] as num?)?.toInt() ?? 0;
     if (total == 0) {
@@ -50,7 +57,11 @@ class CloudAnalysisSummarySource implements AnalysisSummarySource {
       );
     }
 
-    final recentRows = await _client.selectRows(
+    // created_at bertipe TEXT dengan format campuran (baris lama tanpa
+    // offset zona), sehingga ORDER BY string di server tidak kronologis.
+    // Ambil jendela besar lalu urutkan di client berdasarkan hasil parse —
+    // pendekatan yang sama dengan Riwayat.
+    final rows = await _client.selectRows(
       'analyses',
       columns: const <String>[
         'uuid',
@@ -62,9 +73,17 @@ class CloudAnalysisSummarySource implements AnalysisSummarySource {
         'image_path',
         'personal_rating',
       ],
-      orderBy: 'created_at',
-      limit: recentLimit,
+      limit: kHomeRecentWindow,
     );
+    final recentRows = [...rows]
+      ..sort((a, b) {
+        final at = DateTime.tryParse((a['created_at'] as String?) ?? '');
+        final bt = DateTime.tryParse((b['created_at'] as String?) ?? '');
+        if (at == null) return bt == null ? 0 : 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
+    final limited = recentRows.take(recentLimit).toList();
 
     final rawSpecies = map['species_counts'];
     return AnalysisSummarySnapshot(
@@ -76,7 +95,7 @@ class CloudAnalysisSummarySource implements AnalysisSummarySource {
                 entry.key.toString(): (entry.value as num).toInt(),
             }
           : <String, int>{},
-      recentRows: recentRows,
+      recentRows: limited,
     );
   }
 }
@@ -84,7 +103,9 @@ class CloudAnalysisSummarySource implements AnalysisSummarySource {
 final analysisSummarySourceProvider = Provider<AnalysisSummarySource>((ref) {
   final service = ref.watch(supabaseServiceProvider);
   if (service.client == null) {
-    throw StateError('Supabase belum terinisialisasi — Beranda tidak tersedia.');
+    throw StateError(
+      'Supabase belum terinisialisasi — Beranda tidak tersedia.',
+    );
   }
   return CloudAnalysisSummarySource(ref.read(cloudDataClientProvider));
 });

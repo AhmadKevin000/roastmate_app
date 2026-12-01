@@ -16,6 +16,7 @@ import '../widgets/visual_evidence_card.dart';
 import '../widgets/composition_breakdown_card.dart';
 import '../widgets/disclaimer_banner.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
+import '../../../scan/presentation/viewmodels/scan_setup_view_model.dart';
 
 /// Layar Detail Inspeksi: data dibaca **dari Supabase per [analysisId]**,
 /// bukan dari `state.extra`.
@@ -29,11 +30,7 @@ class InspectionDetailScreen extends ConsumerStatefulWidget {
   /// Data in-memory cadangan (route extra, alur scan).
   final InspectionResult? fallback;
 
-  const InspectionDetailScreen({
-    super.key,
-    this.analysisId,
-    this.fallback,
-  });
+  const InspectionDetailScreen({super.key, this.analysisId, this.fallback});
 
   @override
   ConsumerState<InspectionDetailScreen> createState() =>
@@ -44,6 +41,7 @@ class _InspectionDetailScreenState
     extends ConsumerState<InspectionDetailScreen> {
   late final ResultViewModel _viewModel;
   late final VoidCallback _removeListener;
+  bool _autoPromptDone = false;
 
   @override
   void initState() {
@@ -53,12 +51,9 @@ class _InspectionDetailScreenState
       fallback: widget.fallback,
       repository: ref.read(analysisRepositoryProvider),
     );
-    _removeListener = _viewModel.addListener(
-      (_) {
-        if (mounted) setState(() {});
-      },
-      fireImmediately: false,
-    );
+    _removeListener = _viewModel.addListener((_) {
+      if (mounted) setState(() {});
+    }, fireImmediately: false);
     _viewModel.load();
   }
 
@@ -71,10 +66,73 @@ class _InspectionDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Alur scan baru → tawarkan nama batch otomatis sekali, setelah data
+    // tampil. Dialog hanya terbuka bila flag di-set (bukan dari riwayat).
+    if (!_autoPromptDone && _viewModel.viewState.content != null) {
+      _autoPromptDone = true;
+      final shouldPrompt = ref.read(promptBatchNameProvider.notifier).state;
+      if (shouldPrompt) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref.read(promptBatchNameProvider.notifier).state = false;
+          _editBatchName(
+            _viewModel.viewState.content?.displayResult.batchName ?? '',
+          );
+        });
+      }
+    }
     return Scaffold(
       backgroundColor: RoastmateColors.background,
       appBar: const RoastmateAppBar(title: 'Detail Inspeksi'),
       body: _buildBody(),
+    );
+  }
+
+  /// Dialog ubah nama batch. Berhasil → nama ikut tersimpan di cloud.
+  Future<void> _editBatchName(String current) async {
+    final controller = TextEditingController(text: current);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: RoastmateColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(RoastmateRadius.medium),
+        ),
+        title: Text('Ubah Nama Batch', style: RoastmateText.titleMd),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(
+            hintText: 'Contoh: Arabica Gayo',
+            counterText: '',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('Batal', style: RoastmateText.labelMd),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: RoastmateColors.primary,
+              foregroundColor: RoastmateColors.surface,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('Simpan', style: RoastmateText.labelMd),
+          ),
+        ],
+      ),
+    );
+    if (saved != true || !mounted) return;
+    final ok = await _viewModel.renameBatch(controller.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? 'Nama batch diperbarui' : 'Gagal menyimpan nama. Coba lagi.',
+        ),
+      ),
     );
   }
 
@@ -131,6 +189,7 @@ class _InspectionDetailScreenState
                       batchLabel: result.batchLabel,
                       batchName: result.batchName,
                       analyzedAgo: result.analyzedAgo,
+                      onEditName: () => _editBatchName(result.batchName),
                     ),
                     const SizedBox(height: RoastmateSpacing.xl),
                     QualityScoreCard(result: result),
