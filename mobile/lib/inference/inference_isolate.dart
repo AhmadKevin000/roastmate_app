@@ -15,6 +15,7 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 import 'image_ops.dart';
 import 'image_quality.dart';
 import 'inference_exceptions.dart';
+import 'model_labels.dart';
 import 'yolo_postprocess.dart';
 
 /// Batas jumlah biji yang diklasifikasi (jaga latensi & RAM).
@@ -146,8 +147,23 @@ List<RawDetection> _detect(
     options: InterpreterOptions()..threads = 2,
   );
   try {
+    final inputShape = interpreter.getInputTensor(0).shape;
+    if (inputShape.length != 4 ||
+        inputShape[0] != 1 ||
+        inputShape[1] != 640 ||
+        inputShape[2] != 640 ||
+        inputShape[3] != 3) {
+      throw StateError(
+        'Input detector tidak sesuai: $inputShape, diharapkan [1, 640, 640, 3]',
+      );
+    }
     final outputTensor = interpreter.getOutputTensor(0);
     final shape = outputTensor.shape; // [1, 5, 8400]
+    if (shape.length != 3 || shape[0] != 1 || shape[1] < 5 || shape[2] <= 0) {
+      throw StateError(
+        'Output detector tidak sesuai: $shape, diharapkan [1, 5, 8400]',
+      );
+    }
     final anchors = shape[2];
     final channels = shape[1];
 
@@ -194,8 +210,29 @@ List<List<double>?> _classifyAll(
     options: InterpreterOptions()..threads = 2,
   );
   try {
+    final inputShape = interpreter.getInputTensor(0).shape;
+    if (inputShape.length != 4 ||
+        inputShape[0] != 1 ||
+        inputShape[1] != 224 ||
+        inputShape[2] != 224 ||
+        inputShape[3] != 3) {
+      throw StateError(
+        'Input classifier tidak sesuai: $inputShape, diharapkan [1, 224, 224, 3]',
+      );
+    }
     final outputTensor = interpreter.getOutputTensor(0);
     final classCount = outputTensor.shape.last;
+    final expectedCount = modelPath.contains('species')
+        ? kSpeciesLabels.length
+        : modelPath.contains('roast')
+            ? kRoastLabels.length
+            : kDefectLabels.length;
+    if (classCount != expectedCount) {
+      throw StateError(
+        'Jumlah kelas model tidak sesuai: $classCount, diharapkan $expectedCount '
+        '($modelPath). Probabilitas tidak boleh dipotong diam-diam.',
+      );
+    }
     final outBytes = Uint8List(outputTensor.numBytes());
 
     final results = <List<double>?>[];

@@ -1,9 +1,10 @@
 /// API publik pipeline inference on-device.
 ///
 /// Alur (`docs/ARCHITECTURE_MOBILE.md` §8):
-/// foto → deteksi biji → crop → klasifikasi (species/roast/defect) →
-/// agregasi batch. Inference berjalan di isolate terpisah; model dimuat satu
-/// per satu lalu dibebaskan.
+/// foto → **quality gate** → deteksi biji → crop persegi → klasifikasi
+/// (species/roast/defect) → agregasi batch. Inference berjalan di isolate
+/// terpisah; model dimuat satu per satu lalu dibebaskan dan diverifikasi
+/// SHA-256 saat first copy.
 ///
 /// Shape Analysis masih interim (geometri bbox) — lihat
 /// `batch_aggregation.dart`.
@@ -15,11 +16,12 @@ import 'batch_aggregation.dart';
 import 'inference_exceptions.dart';
 import 'inference_isolate.dart';
 import 'model_asset_cache.dart';
+import 'model_hashes.dart';
 
 export 'inference_exceptions.dart';
 
 /// Versi pipeline yang disimpan di `analyses.model_version`.
-const String kModelVersion = 'ml-v1 (yolov8n-fp16 + mobilenetv3-fp32)';
+final String kModelVersion = modelVersionFromHashes();
 
 /// Foto gagal dianalisis (format rusak / model error).
 class InferenceException implements Exception {
