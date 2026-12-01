@@ -8,7 +8,6 @@ import 'package:pbl_sem5/features/profile/data/profile_repository.dart';
 
 /// SupabaseClient palsu — hanya token; repository mengembalikan nama
 /// fallback dari email bila query gagal (mock tanpa jaringan sulit).
-class _NullClient extends Fake implements SupabaseClient {}
 
 ProfileRepository repoWith(SupabaseClient? client) =>
     ProfileRepository(() => client);

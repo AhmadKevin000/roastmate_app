@@ -195,12 +195,27 @@ class FakeCloudDataClient implements CloudDataClient {
         .where((row) {
       if (species != null && row['species'] != species) return false;
       if (q == null || q.isEmpty) return true;
+      // Mimic SQL: created_at ilike ATAU tanggal terformat "DD Mon YYYY".
+      final createdAt = row['created_at'] as String?;
       return <String>[
         (row['batch_name'] as String?) ?? '',
         (row['species'] as String?) ?? '',
         (row['roast'] as String?) ?? '',
-        (row['created_at'] as String?) ?? '',
+        createdAt ?? '',
+        _formattedDate(createdAt),
       ].any((value) => value.toLowerCase().contains(q));
     }).toList();
+  }
+
+  /// "2026-03-12T10:24:00" → "12 Mar 2026" (mimic ekspresi SQL F10).
+  static String _formattedDate(String? iso) {
+    final parsed = DateTime.tryParse(iso ?? '');
+    if (parsed == null) return '';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${parsed.day.toString().padLeft(2, '0')} '
+        '${months[parsed.month - 1]} ${parsed.year}';
   }
 }

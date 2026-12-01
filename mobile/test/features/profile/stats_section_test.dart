@@ -4,15 +4,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:pbl_sem5/features/profile/data/profile_repository.dart';
 import 'package:pbl_sem5/features/profile/presentation/widgets/stats_section.dart';
 
 class _LoadingRepo implements ProfileRepository {
-  @override
-  SupabaseClient? call() => null;
-
   @override
   Future<String?> loadDisplayName() async => null;
 
@@ -28,9 +24,6 @@ class _FakeRepo implements ProfileRepository {
 
   final ProfileStats? stats;
   final Object? error;
-
-  @override
-  SupabaseClient? call() => null;
 
   @override
   Future<String?> loadDisplayName() async => null;
@@ -67,7 +60,6 @@ void main() {
   });
 
   testWidgets('loading → spinner, tanpa angka', (tester) async {
-    final repo = _FakeRepo();
     await tester.pumpWidget(_app(_LoadingRepo()));
     // repositori langsung selesai; state loading hanya sesaat.
     await tester.pump();
