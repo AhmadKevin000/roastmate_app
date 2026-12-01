@@ -24,11 +24,10 @@ class HomeRepository {
   }
 
   HomeAnalysisSummary _toSummary(Map<String, Object?> row) {
+    // created_at TEXT berformat campuran — parse bisa gagal pada baris lama.
+    // Jangan lempar: Beranda tetap tampil, tanggal tidak ditampilkan.
     final rawDate = row['created_at'] as String?;
     final createdAt = rawDate == null ? null : DateTime.tryParse(rawDate);
-    if (createdAt == null) {
-      throw FormatException('created_at tidak valid pada analyses: $rawDate');
-    }
 
     final rawName = (row['name'] as String?)?.trim();
 

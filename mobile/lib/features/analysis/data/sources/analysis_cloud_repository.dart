@@ -93,7 +93,9 @@ class AnalysisRepository {
       'p_quality_score': result.qualityScore,
       'p_quality_profile': profileName(result.qualityProfile),
       'p_image_path': imagePath,
-      'p_created_at': createdAt.toIso8601String(),
+      // UTC (akhiran Z) supaya format konsisten antar perangkat — kolom
+      // created_at bertipe text; format campuran merusak ORDER BY server.
+      'p_created_at': createdAt.toUtc().toIso8601String(),
       'p_detections': detectionsToCloudPayload(result.detections),
       'p_defects': defectsToCloudPayload(
         result.defectCounts,
