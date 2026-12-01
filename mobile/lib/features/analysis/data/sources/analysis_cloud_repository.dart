@@ -34,8 +34,7 @@ class RecommendationRef {
 /// kini `String` (uuid). Cache memori hanya berlaku untuk satu sesi.
 class AnalysisRepository {
   AnalysisRepository(this._cloud, {Future<Database> Function()? databaseOpener})
-      : _databaseOpener =
-            databaseOpener ?? (() => AppDatabase.instance.database);
+    : _databaseOpener = databaseOpener ?? (() => AppDatabase.instance.database);
 
   final CloudDataClient _cloud;
   final Future<Database> Function() _databaseOpener;
@@ -53,13 +52,15 @@ class AnalysisRepository {
     String? uuid,
   }) async {
     final analysisUuid = uuid ?? const Uuid().v4();
-    await savePayload(buildSavePayload(
-      result,
-      createdAt: createdAt,
-      imagePath: imagePath,
-      recommendation: recommendation,
-      uuid: analysisUuid,
-    ));
+    await savePayload(
+      buildSavePayload(
+        result,
+        createdAt: createdAt,
+        imagePath: imagePath,
+        recommendation: recommendation,
+        uuid: analysisUuid,
+      ),
+    );
     return analysisUuid;
   }
 
@@ -164,11 +165,12 @@ class AnalysisRepository {
     final row = rows.first;
     final defects = await _defects(<String>[id]);
     final createdAt = DateTime.tryParse((row['created_at'] as String?) ?? '');
-    final result = analysisRowToResult(row, defects[id] ?? _emptyCounts(), createdAt);
-    final rec = await _hydrateRecommendation(
-      id,
-      result.species,
+    final result = analysisRowToResult(
+      row,
+      defects[id] ?? _emptyCounts(),
+      createdAt,
     );
+    final rec = await _hydrateRecommendation(id, result.species);
 
     final detail = AnalysisDetail(
       analysisId: id,
@@ -186,9 +188,33 @@ class AnalysisRepository {
 
   /// Hapus analisis beserta anaknya. RLS membatasi ke milik user sendiri.
   Future<void> deleteAnalysis(String id) async {
-    await _cloud.deleteRows('analysis_defects', column: 'analysis_uuid', value: id);
-    await _cloud.deleteRows('recommendations', column: 'analysis_uuid', value: id);
+    await _cloud.deleteRows(
+      'analysis_defects',
+      column: 'analysis_uuid',
+      value: id,
+    );
+    await _cloud.deleteRows(
+      'recommendations',
+      column: 'analysis_uuid',
+      value: id,
+    );
     await _cloud.deleteRows('analyses', column: 'uuid', value: id);
+    _cache.remove(id);
+  }
+
+  /// Ubah nama batch di cloud (diedit dari Detail Inspeksi setelah scan).
+  /// Cache detail dibuang supaya pembacaan berikutnya dapat nama terbaru.
+  Future<void> renameBatch(String id, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'tidak boleh kosong');
+    }
+    await _cloud.updateRows(
+      'analyses',
+      <String, Object?>{'name': trimmed},
+      column: 'uuid',
+      value: id,
+    );
     _cache.remove(id);
   }
 
@@ -206,8 +232,9 @@ class AnalysisRepository {
       'analyses',
       <String, Object?>{
         'personal_rating': stars,
-        'personal_rating_note':
-            (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+        'personal_rating_note': (trimmed == null || trimmed.isEmpty)
+            ? null
+            : trimmed,
       },
       column: 'uuid',
       value: id,
@@ -216,11 +243,7 @@ class AnalysisRepository {
   }
 
   /// Alias sesuai kontrak F6.
-  Future<void> saveRating(
-    String id, {
-    required int stars,
-    String? note,
-  }) =>
+  Future<void> saveRating(String id, {required int stars, String? note}) =>
       savePersonalRating(id, stars: stars, note: note);
 
   /// Pencarian teks + filter species melalui RPC `search_analyses` (F10).
@@ -233,9 +256,7 @@ class AnalysisRepository {
       'p_species': species,
     });
     if (rows is! List) return const [];
-    return _toHistory(
-      rows.whereType<Map<String, dynamic>>().toList(),
-    );
+    return _toHistory(rows.whereType<Map<String, dynamic>>().toList());
   }
 
   Future<void> _requireUser() async {
@@ -304,8 +325,9 @@ class AnalysisRepository {
     return result;
   }
 
-  Map<DefectClass, int> _emptyCounts() =>
-      <DefectClass, int>{for (final c in DefectClass.values) c: 0};
+  Map<DefectClass, int> _emptyCounts() => <DefectClass, int>{
+    for (final c in DefectClass.values) c: 0,
+  };
 
   /// Rekomendasi di cloud menyimpan id; detailnya diambil dari katalog KB
   /// lokal (read-only). Tanpa DB — mis. di test — rekomendasi jadi null.
@@ -335,7 +357,8 @@ class AnalysisRepository {
       whereArgs: [rec['primary_recipe_id']],
       limit: 1,
     );
-    if (methodRows.isEmpty || recipeRows.isEmpty) return (null, const <AlternativeMethod>[]);
+    if (methodRows.isEmpty || recipeRows.isEmpty)
+      return (null, const <AlternativeMethod>[]);
 
     final primaryMethod = methodRows.first;
     final joined = <String, Object?>{

@@ -8,20 +8,17 @@ import '../../domain/entities/analysis_detail.dart';
 /// State layar Detail Inspeksi: loading → content, atau error.
 @immutable
 class ResultState {
-  const ResultState.loading()
-      : loading = true,
-        content = null,
-        error = null;
+  const ResultState.loading() : loading = true, content = null, error = null;
 
   const ResultState.content(AnalysisDetail detail)
-      : loading = false,
-        content = detail,
-        error = null;
+    : loading = false,
+      content = detail,
+      error = null;
 
   const ResultState.error(String message)
-      : loading = false,
-        content = null,
-        error = message;
+    : loading = false,
+      content = null,
+      error = message;
 
   final bool loading;
   final AnalysisDetail? content;
@@ -37,8 +34,8 @@ class ResultViewModel extends StateNotifier<ResultState> {
     required this.analysisId,
     this.fallback,
     AnalysisRepository? repository,
-  })  : _repository = repository,
-        super(const ResultState.loading());
+  }) : _repository = repository,
+       super(const ResultState.loading());
 
   final String? analysisId;
   final InspectionResult? fallback;
@@ -66,6 +63,35 @@ class ResultViewModel extends StateNotifier<ResultState> {
           ? const ResultState.error('Gagal memuat detail inspeksi')
           : ResultState.content(_detailFromFallback(fb));
     }
+  }
+
+  /// Ganti nama batch: simpan ke cloud (bila sudah tersimpan) lalu perbarui
+  /// tampilan. Draft (belum ada uuid) hanya mengubah state lokal.
+  Future<bool> renameBatch(String name) async {
+    final detail = state.content;
+    if (detail == null || name.trim().isEmpty) return false;
+    final repo = _repository;
+    final id = analysisId;
+    if (repo != null && id != null && id != 'draft') {
+      try {
+        await repo.renameBatch(id, name);
+      } catch (_) {
+        return false;
+      }
+    }
+    state = ResultState.content(
+      AnalysisDetail(
+        analysisId: detail.analysisId,
+        result: detail.displayResult.copyWith(batchName: name.trim()),
+        imagePath: detail.imagePath,
+        recommendation: detail.recommendation,
+        alternatives: detail.alternatives,
+        summaryText: detail.summaryText,
+        personalRating: detail.personalRating,
+        personalRatingNote: detail.personalRatingNote,
+      ),
+    );
+    return true;
   }
 
   AnalysisDetail _detailFromFallback(InspectionResult result) {

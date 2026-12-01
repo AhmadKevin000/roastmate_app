@@ -14,7 +14,6 @@ import '../../features/brew/domain/entities/brew_recipe.dart';
 import '../../features/home/presentation/views/home_view.dart';
 import '../../features/onboarding/presentation/views/onboarding_view.dart';
 import '../../features/result/presentation/views/result_view.dart';
-import '../../features/scan/presentation/views/scan_setup_view.dart';
 import '../../features/scan/presentation/views/scan_view.dart';
 import '../../shared/models/analysis_result.dart';
 import '../main_shell.dart';
@@ -25,8 +24,6 @@ import '../main_shell.dart';
 /// `/home` · `/scan` · `/result/:analysisId` · `/history` ·
 /// `/history/:analysisId` · `/brewing` · `/brewing/new` ·
 /// `/brewing/user/:recipeId` · `/brewing/:methodId`.
-///
-/// Tambahan `/scan/setup` — form nama jenis biji sebelum membuka kamera.
 ///
 /// Tiga tab (`/home`, `/history`, `/brewing`) dibungkus [MainShell] (bottom nav).
 /// Scan & detail di-push sebagai layar penuh.
@@ -77,10 +74,6 @@ final GoRouter appRouter = GoRouter(
           builder: (context, state) => const BrewCatalogScreen(),
         ),
       ],
-    ),
-    GoRoute(
-      path: '/scan/setup',
-      builder: (context, state) => const ScanSetupView(),
     ),
     GoRoute(path: '/scan', builder: (context, state) => const CameraScreen()),
     GoRoute(

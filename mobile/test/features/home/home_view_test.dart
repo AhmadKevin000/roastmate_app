@@ -88,9 +88,9 @@ Widget _app({AnalysisSummarySnapshot? snapshot, Object? error}) {
                 const Scaffold(body: Center(child: Text('TAB:ANALISIS'))),
           ),
           GoRoute(
-            path: '/scan/setup',
+            path: '/scan',
             builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('SCAN:SETUP'))),
+                const Scaffold(body: Center(child: Text('CAMERA'))),
           ),
         ],
       ),
@@ -170,7 +170,7 @@ void main() {
     await tester.tap(scan);
     await tester.pumpAndSettle();
 
-    expect(find.text('SCAN:SETUP'), findsOneWidget);
+    expect(find.text('CAMERA'), findsOneWidget);
   });
 
   testWidgets('Header tetap tampil setelah konten di-scroll', (tester) async {
