@@ -80,7 +80,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
       final history = await ref.read(analysisRepositoryProvider).getHistory();
       if (!mounted) return;
       setState(() => _loadedItems = history);
-    } catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
       // Provider Supabase bisa tidak ter-override (test/env tanpa init) —
       // perlakukan seperti cloud nonaktif.
@@ -97,7 +97,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
         return;
       }
       // Kegagalan nyata (jaringan, RLS, dsb.) — jangan ganti dengan dummy.
-      debugPrint('[History] gagal memuat riwayat: $e');
+      debugPrint('[History] gagal memuat riwayat: $e\n$st');
       setState(() {
         _loadedItems = const [];
         _loadFailed = true;

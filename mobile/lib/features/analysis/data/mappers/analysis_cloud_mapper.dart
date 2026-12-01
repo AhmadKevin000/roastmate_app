@@ -13,23 +13,27 @@ InspectionResult analysisRowToResult(
   Map<DefectClass, int> defects,
   DateTime? createdAt,
 ) {
-  final distributionRaw = row['roast_distribution'] as String?;
+  // roast_distribution bisa tiba sebagai Map (jsonb), string JSON sekali,
+  // atau string JSON di dalam string (double-encoded dari data lama).
   Map<String, double>? distribution;
-  if (distributionRaw != null && distributionRaw.isNotEmpty) {
-    try {
-      final decoded = jsonDecode(distributionRaw) as Map<String, dynamic>;
+  try {
+    Object? decoded = row['roast_distribution'];
+    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
+    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
+    if (decoded is Map) {
       distribution = <String, double>{
         for (final entry in decoded.entries)
           entry.key: (entry.value as num).toDouble(),
       };
-    } on FormatException {
-      distribution = null;
     }
+  } on FormatException {
+    distribution = null;
   }
 
   return InspectionResult(
     batchLabel: (row['batch_label'] as String?) ?? '-',
-    batchName: (row['name'] as String?) ??
+    batchName:
+        (row['name'] as String?) ??
         (row['batch_name'] as String?) ??
         'Tanpa nama',
     analyzedAgo: createdAt == null ? '' : relativeTimeLabel(createdAt),
@@ -70,7 +74,9 @@ List<Map<String, Object>> defectsToCloudPayload(
   final defects = source.entries
       .where((e) => e.key != DefectClass.normal)
       .fold<int>(0, (sum, e) => sum + e.value);
-  source[DefectClass.normal] = visibleBeans - defects < 0 ? 0 : visibleBeans - defects;
+  source[DefectClass.normal] = visibleBeans - defects < 0
+      ? 0
+      : visibleBeans - defects;
   return <Map<String, Object>>[
     for (final entry in source.entries)
       <String, Object>{
@@ -86,16 +92,17 @@ Map<DefectClass, int> defectsFromCloudRows(List<Map<String, dynamic>> rows) {
   for (final row in rows) {
     final name = row['defect_class'] as String?;
     if (name == null) continue;
-    counts[defectClassFromCloudName(name)] = (row['count'] as num?)?.toInt() ?? 0;
+    counts[defectClassFromCloudName(name)] =
+        (row['count'] as num?)?.toInt() ?? 0;
   }
   return counts;
 }
 
 String profileName(QualityProfile profile) => switch (profile) {
-      QualityProfile.high => 'High',
-      QualityProfile.medium => 'Medium',
-      QualityProfile.low => 'Low',
-    };
+  QualityProfile.high => 'High',
+  QualityProfile.medium => 'Medium',
+  QualityProfile.low => 'Low',
+};
 
 const List<String> _monthAbbrev = [
   'Jan',
