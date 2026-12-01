@@ -9,10 +9,13 @@ library;
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+import 'model_hashes.dart';
 
 /// Nama file model kanonik (`docs/ARCHITECTURE_MOBILE.md` §7).
 class ModelPaths {
@@ -29,11 +32,15 @@ class ModelPaths {
   final String defect;
 }
 
-/// Penyalin asset model → file lokal (idempoten).
+/// Penyalin asset model → file lokal (idempoten, diverifikasi SHA-256).
 class ModelAssetCache {
   ModelAssetCache._();
 
   static final ModelAssetCache instance = ModelAssetCache._();
+
+  /// Path model yang sudah diverifikasi hash-nya, diinject di test.
+  @visibleForTesting
+  static String Function(String name)? pathResolver;
 
   /// Nama asset di `pubspec.yaml`.
   static const Map<String, String> assets = <String, String>{
@@ -50,6 +57,28 @@ class ModelAssetCache {
     final cached = _cached;
     if (cached != null) return cached;
 
+    final resolver = pathResolver;
+    if (resolver != null) {
+      // Mode test: pakai file yang disiapkan test, tanpa plugin platform.
+      final paths = <String, String>{};
+      for (final entry in assets.entries) {
+        final name = entry.key;
+        final file = File(resolver(name));
+        if (!await _hashMatches(file, kModelSha256[name]!)) {
+          throw StateError(
+            'Model $name has tidak cocok. Inference dibatalkan.',
+          );
+        }
+        paths[name] = file.path;
+      }
+      return ModelPaths(
+        detector: paths['bean_detection.tflite']!,
+        species: paths['species_classifier.tflite']!,
+        roast: paths['roast_classifier.tflite']!,
+        defect: paths['defect_classifier.tflite']!,
+      );
+    }
+
     final dir = Directory(
       p.join((await getApplicationSupportDirectory()).path, 'models'),
     );
@@ -59,20 +88,34 @@ class ModelAssetCache {
 
     final paths = <String, String>{};
     for (final entry in assets.entries) {
-      final target = File(p.join(dir.path, entry.key));
-      final data = await rootBundle.load(entry.value);
-      final expected = data.lengthInBytes;
+      final name = entry.key;
+      final target = File(p.join(dir.path, name));
+      final expectedHash = kModelSha256[name]!;
 
-      final needsCopy =
-          !await target.exists() || await target.length() != expected;
-      if (needsCopy) {
-        debugPrint('[ModelCache] Menyalin ${entry.key} ($expected bytes)…');
-        await target.writeAsBytes(
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-          flush: true,
+      final data = await rootBundle.load(entry.value);
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      final assetHash = sha256.convert(bytes).toString();
+
+      if (!await _hashMatches(target, assetHash)) {
+        debugPrint('[ModelCache] Menyalin $name (${bytes.length} bytes)…');
+        await target.writeAsBytes(bytes, flush: true);
+      }
+      if (!await _hashMatches(target, assetHash)) {
+        throw StateError(
+          'Model $name gagal diverifikasi setelah disalin ulang. '
+          'Hash asset: $assetHash. Inference dibatalkan.',
         );
       }
-      paths[entry.key] = target.path;
+      if (assetHash != expectedHash) {
+        throw StateError(
+          'Model $name tidak sesuai artefacts training. '
+          'Hash: $assetHash, diharapkan: $expectedHash. Inference dibatalkan.',
+        );
+      }
+      paths[name] = target.path;
     }
 
     final result = ModelPaths(
@@ -83,5 +126,11 @@ class ModelAssetCache {
     );
     _cached = result;
     return result;
+  }
+
+  static Future<bool> _hashMatches(File file, String expected) async {
+    if (!await file.exists()) return false;
+    final digest = sha256.convert(await file.readAsBytes()).toString();
+    return digest == expected;
   }
 }

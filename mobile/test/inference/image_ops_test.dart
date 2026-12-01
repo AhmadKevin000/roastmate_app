@@ -59,22 +59,35 @@ void main() {
     test('menghasilkan kotak 224×224 dari kotak ternormalisasi', () {
       final crop = cropNormalized(_solid(400, 400), 0.25, 0.25, 0.75, 0.75);
 
-      expect(crop.width, 224);
+      expect(crop, isNotNull);
+      expect(crop!.width, 224);
       expect(crop.height, 224);
+    });
+
+    test('bbox 2:1 → crop persegi, sisi simetris di sekitar pusat', () {
+      final src = _solid(400, 400);
+      final crop = cropNormalized(src, 0.2, 0.3, 0.8, 0.6);
+
+      // Pusat bbox (0.5, 0.45); sisi = 0.6*400*1.2 = 288 px.
+      // Crop dari x=56..344, y=36..324 — simetris di sekitar pusat.
+      expect(crop, isNotNull);
+      expect(crop!.width, 224);
+      expect(crop.height, 224);
+      expect(crop.getPixel(0, 0).r, 10);
     });
 
     test('kotak di luar frame tetap di-clamp, tidak crash', () {
       final crop = cropNormalized(_solid(100, 100), -0.5, -0.5, 1.5, 1.5);
 
-      expect(crop.width, 224);
+      expect(crop, isNotNull);
+      expect(crop!.width, 224);
       expect(crop.height, 224);
     });
 
-    test('kotak sangat kecil tetap menghasilkan output valid', () {
+    test('kotak sangat kecil → null (tolak upscale noise)', () {
       final crop = cropNormalized(_solid(640, 640), 0.5, 0.5, 0.5001, 0.5001);
 
-      expect(crop.width, 224);
-      expect(crop.height, 224);
+      expect(crop, isNull);
     });
   });
 }

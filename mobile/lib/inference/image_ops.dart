@@ -74,9 +74,11 @@ Float32List toClassifierInput(img.Image image) {
   return out;
 }
 
-/// Crop kotak ternormalisasi (0..1) dengan margin relatif, lalu resize ke
-/// [outputSize] bilinear. Kotak di-clamp ke batas gambar.
-img.Image cropNormalized(
+/// Crop **persegi** di tengah bbox (kontrak training 224×224), dengan
+/// margin relatif terhadap sisi terpanjang. Mengembalikan `null` bila sisi
+/// crop di gambar asli < [minSourceSide] — biji terlalu kecil tidak boleh
+/// di-upscale menjadi klasifikasi noise yang percaya diri.
+img.Image? cropNormalized(
   img.Image src,
   double x1,
   double y1,
@@ -84,28 +86,30 @@ img.Image cropNormalized(
   double y2, {
   double margin = 0.10,
   int outputSize = 224,
+  int minSourceSide = 40,
 }) {
-  final boxW = (x2 - x1).clamp(0.0, 1.0) * src.width;
-  final boxH = (y2 - y1).clamp(0.0, 1.0) * src.height;
-  final padX = boxW * margin;
-  final padY = boxH * margin;
+  final cx = ((x1 + x2) / 2) * src.width;
+  final cy = ((y1 + y2) / 2) * src.height;
+  final boxW = (x2 - x1).abs().clamp(0.0, 1.0) * src.width;
+  final boxH = (y2 - y1).abs().clamp(0.0, 1.0) * src.height;
+  final longest = boxW > boxH ? boxW : boxH;
 
-  var left = (x1 * src.width - padX).round();
-  var top = (y1 * src.height - padY).round();
-  var right = (x2 * src.width + padX).round();
-  var bottom = (y2 * src.height + padY).round();
+  // Sisi persegi = sisi terpanjang + margin 10% di kedua arah.
+  var side = longest * (1 + 2 * margin);
+  final maxSide = src.width < src.height ? src.width : src.height;
+  if (side > maxSide) side = maxSide.toDouble();
+  if (side < minSourceSide) return null;
 
-  left = left.clamp(0, src.width - 1);
-  top = top.clamp(0, src.height - 1);
-  right = right.clamp(left + 1, src.width);
-  bottom = bottom.clamp(top + 1, src.height);
+  final cropSide = side.round();
+  var left = (cx - cropSide / 2).round().clamp(0, src.width - cropSide);
+  var top = (cy - cropSide / 2).round().clamp(0, src.height - cropSide);
 
   final cropped = img.copyCrop(
     src,
     x: left,
     y: top,
-    width: right - left,
-    height: bottom - top,
+    width: cropSide,
+    height: cropSide,
   );
 
   return img.copyResize(
