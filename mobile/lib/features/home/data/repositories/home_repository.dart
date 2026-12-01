@@ -33,7 +33,7 @@ class HomeRepository {
     final rawName = (row['name'] as String?)?.trim();
 
     return HomeAnalysisSummary(
-      id: (row['id'] as num).toInt(),
+      id: (row['uuid'] as String?) ?? '',
       // Fallback tampilan; baris ditulis oleh aplikasi sendiri.
       name: (rawName == null || rawName.isEmpty) ? 'Batch tanpa nama' : rawName,
       createdAt: createdAt,

@@ -11,7 +11,7 @@ HomeAnalysisSummary _item({
   String name = 'Batch A',
 }) {
   return HomeAnalysisSummary(
-    id: 1,
+    id: 'uuid-1',
     name: name,
     createdAt: createdAt ?? DateTime(2026, 3, 12, 10, 24),
     species: species,

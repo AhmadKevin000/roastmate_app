@@ -1,14 +1,12 @@
-// Uji roundtrip `AnalysisRepository`: insert hasil analisis (gaya data mock
-// riwayat) → baca kembali → bandingkan field per field.
-//
-// Ekspektasi mengacu ke `docs/DATABASE_SCHEMA.md` §6–§8 dan D-19:
-// - deteksi per-biji tidak disimpan,
-// - rekomendasi butuh `method_id` valid di `brew_methods` (FK),
-// - grade & defectRate diturunkan, tidak disimpan.
+// Uji roundtrip `AnalysisRepository` cloud: insert (save_analysis) → baca
+// kembali → bandingkan field per field. KB lokal tetap dipakai untuk join
+// rekomendasi; tabel dinamis hanya ada di fake cloud.
+
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart'
-    show Database, Sqflite, databaseFactory, inMemoryDatabasePath, openDatabase;
+    show Database, databaseFactory, inMemoryDatabasePath, openDatabase;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
@@ -16,9 +14,10 @@ import 'package:pbl_sem5/core/database/knowledge_base_seeder.dart';
 import 'package:pbl_sem5/core/database/schema.dart';
 import 'package:pbl_sem5/features/analysis/data/sources/analysis_repository.dart';
 import 'package:pbl_sem5/shared/models/analysis_result.dart';
+import 'package:pbl_sem5/shared/utils/detection_serde.dart';
+import '../helpers/fake_cloud_data_client.dart';
 
 void main() {
-  // Diperlukan agar `rootBundle` (dipakai seeder KB) tersedia di test.
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
@@ -27,9 +26,9 @@ void main() {
   });
 
   late Database db;
+  late FakeCloudDataClient cloud;
   late AnalysisRepository repo;
 
-  // Fixture meniru `mockAnalysisHistory` Batch #042.
   final fixture = InspectionResult(
     batchLabel: 'Batch #042',
     batchName: 'Mandheling Honey Anaerob',
@@ -55,8 +54,6 @@ void main() {
   );
 
   setUp(() async {
-    // In-memory DB dengan skema yang sama — tidak berbagi file .db dengan
-    // test `AppDatabase` (yang menghapus/membuat ulang roastmate.db).
     db = await openDatabase(
       inMemoryDatabasePath,
       version: kSchemaVersion,
@@ -76,9 +73,12 @@ void main() {
         });
       },
     );
-    // KB 14 resep (Plan 1) — dibutuhkan uji join rekomendasi (Plan 3).
     await KnowledgeBaseSeeder(db).seedIfEmpty();
-    repo = AnalysisRepository(db);
+    cloud = FakeCloudDataClient();
+    repo = AnalysisRepository(
+      cloud,
+      databaseOpener: () async => db,
+    );
   });
 
   tearDown(() async {
@@ -95,7 +95,7 @@ void main() {
         createdAt: createdAt,
         imagePath: imageUrl,
       );
-      expect(id, greaterThan(0));
+      expect(id, matches(RegExp(r'^[0-9a-f-]{36}$')));
 
       final history = await repo.getHistory();
       expect(history, hasLength(1));
@@ -108,22 +108,16 @@ void main() {
       expect(item.detail.qualityScore, 86);
       expect(item.detail.visibleBeans, 28);
       expect(item.detail.modelVersion, 'Model CV v2.4');
-      // Foto analisis termapping (Plan 3) + id untuk navigasi per id.
       expect(item.imagePath, imageUrl);
       expect(item.detail.analysisId, id);
 
-      // Rekap defect: kelas bernilai 0 tetap terbaca sebagai 0.
       expect(item.defectCounts[DefectClass.normal], 26);
       expect(item.defectCounts[DefectClass.quaker], 1);
       expect(item.defectCounts[DefectClass.broken], 1);
       expect(item.defectCounts[DefectClass.severe], 0);
 
-      // Turunan konsisten dengan entity (D-02): grade & defectRate dihitung.
-      // defectRate BERBOBOT (PRD AC-03): (1×0.7 + 1×0.3) / 28 = 1.0/28
       expect(item.detail.grade, IndicativeGrade.specialty);
       expect(item.detail.defectRate, closeTo(1.0 / 28, 1e-9));
-
-      // Kolom uniformity & provenance roast roundtrip (Plan 1).
       expect(item.detail.shapeUniformity, 0.88);
       expect(item.detail.sizeUniformity, 0.84);
       expect(item.detail.roastUniformity, 0.81);
@@ -133,9 +127,29 @@ void main() {
         {'Light': 0.8, 'Medium': 0.18, 'Dark': 0.02},
       );
 
-      // Deteksi per-biji & rekomendasi memang tidak disimpan (D-19).
-      expect(item.detail.detections, isEmpty);
-      expect(item.detail.recommendation, isNull);
+      // payload RPC memakai format kanonik.
+      final call = cloud.rpcCalls.singleWhere((c) => c['name'] == 'save_analysis');
+      expect(call['p_roast_dist'], isA<String>());
+      expect(call['p_detections'], isA<List>());
+      expect((call['p_defects'] as List).first['defect_class'], 'Normal');
+    });
+
+    test('detections roundtrip lossless (kunci pendek, d lowercase)', () async {
+      final detections = <BeanDetection>[
+        BeanDetection(
+          classLabel: DefectClass.quaker,
+          normalizedRect: const Rect.fromLTWH(0.125, 0.25, 0.0625, 0.125),
+          confidence: 0.875,
+        ),
+      ];
+      final encoded = encodeDetections(detections);
+      expect(encoded, contains('"d":"quaker"'));
+      expect(encoded, isNot(contains('defect_class')));
+      final decoded = decodeDetections(encoded);
+      expect(decoded, hasLength(1));
+      expect(decoded.single.classLabel, DefectClass.quaker);
+      expect(decoded.single.normalizedRect, detections.single.normalizedRect);
+      expect(decoded.single.confidence, 0.875);
     });
 
     test('getHistory urut terbaru dulu & filter species bekerja', () async {
@@ -180,7 +194,7 @@ void main() {
 
       final all = await repo.getHistory();
       expect(all, hasLength(3));
-      expect(all.first.detail.batchLabel, 'Batch #042'); // terbaru dulu
+      expect(all.first.detail.batchLabel, 'Batch #042');
       expect(all.last.detail.batchLabel, 'Batch #040');
 
       final robusta = await repo.getHistory(species: 'Robusta');
@@ -206,8 +220,7 @@ void main() {
       expect(await repo.getHistory(), isEmpty);
     });
 
-    test('deleteAnalysis menghapus defects & recommendations (cascade)',
-        () async {
+    test('deleteAnalysis menghapus defects & recommendations', () async {
       final id = await repo.insertResult(
         fixture,
         createdAt: DateTime(2025, 3, 12),
@@ -218,56 +231,23 @@ void main() {
         ),
       );
 
-      expect(
-        Sqflite.firstIntValue(
-          await db.rawQuery(
-              'SELECT COUNT(*) FROM analysis_defects WHERE analysis_id = ?',
-              [id]),
-        ),
-        greaterThan(0),
-      );
-      expect(
-        Sqflite.firstIntValue(
-          await db.rawQuery(
-              'SELECT COUNT(*) FROM recommendations WHERE analysis_id = ?',
-              [id]),
-        ),
-        1,
-      );
+      int count(String table) => cloud.tables[table]!
+          .where((row) => row['analysis_uuid'] == id)
+          .length;
+      expect(count('analysis_defects'), greaterThan(0));
+      expect(count('recommendations'), 1);
 
       await repo.deleteAnalysis(id);
 
-      expect(
-        Sqflite.firstIntValue(
-          await db.rawQuery(
-              'SELECT COUNT(*) FROM analysis_defects WHERE analysis_id = ?',
-              [id]),
-        ),
-        0,
-        reason: 'defects ikut terhapus via ON DELETE CASCADE',
-      );
-      expect(
-        Sqflite.firstIntValue(
-          await db.rawQuery(
-              'SELECT COUNT(*) FROM recommendations WHERE analysis_id = ?',
-              [id]),
-        ),
-        0,
-        reason: 'rekomendasi ikut terhapus via ON DELETE CASCADE',
-      );
+      expect(count('analysis_defects'), 0);
+      expect(count('recommendations'), 0);
     });
 
-    test('rekomendasi ditolak bila method_id tidak ada di KB (FK)', () async {
+    test('tanpa user login, insert ditolak', () async {
+      cloud.userId = null;
       await expectLater(
-        repo.insertResult(
-          fixture,
-          createdAt: DateTime(2025, 3, 12),
-          recommendation: const RecommendationRef(
-            methodId: 'M999', // tidak ada di seed KB
-            reason: 'uji FK',
-          ),
-        ),
-        throwsA(anything),
+        repo.insertResult(fixture, createdAt: DateTime(2025, 3, 12)),
+        throwsStateError,
       );
     });
 
@@ -295,9 +275,6 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // getDetail (Plan 3): analyses + defects + foto + join rekomendasi KB.
-  // ---------------------------------------------------------------------------
   group('getDetail', () {
     const imageUrl =
         'https://res.cloudinary.com/demo/image/upload/batch_042.jpg';
@@ -310,7 +287,7 @@ void main() {
         imagePath: imageUrl,
         recommendation: const RecommendationRef(
           methodId: 'M001',
-          recipeId: 'R004', // Arabica | Light default
+          recipeId: 'R004',
           alternativeMethodId: 'M002',
           reason:
               'Skor Specialty dengan defect rendah — V60 mengoptimalkan clarity.',
@@ -321,7 +298,6 @@ void main() {
       expect(detail, isNotNull);
       expect(detail!.analysisId, id);
 
-      // `analyses` + defects roundtrip (termasuk uniformity & defectRate).
       expect(detail.result.batchName, 'Mandheling Honey Anaerob');
       expect(detail.result.species, 'Arabica');
       expect(detail.result.roast, 'Light');
@@ -332,18 +308,14 @@ void main() {
       expect(detail.result.shapeUniformity, 0.88);
       expect(detail.result.defectRate, closeTo(1.0 / 28, 1e-9));
       expect(detail.result.analysisId, id);
-
-      // Foto analisis = URL yang di-insert.
       expect(detail.imagePath, imageUrl);
 
-      // summaryText di-generate runtime (D-20): deterministik.
       expect(detail.summaryText, contains('Mandheling Honey Anaerob'));
       expect(detail.summaryText, contains('Arabica, Light'));
       expect(detail.summaryText, contains('28 biji'));
       expect(detail.summaryText, contains('skor 86/100 (High)'));
       expect(detail.summaryText, contains('Defect dominan: Quaker'));
 
-      // Rekomendasi dari join KB: R004 (15g/240ml → 1:16, 170s → 02:50).
       final rec = detail.recommendation;
       expect(rec, isNotNull);
       expect(rec!.methodTitle, 'V60 / Pour Over — Metode Drip Perkusi Manual');
@@ -354,7 +326,6 @@ void main() {
       expect(rec.grind, 'Medium-Fine');
       expect(rec.targetTime, '02:50');
 
-      // Alternatif: M002 + resep default species Arabica (R002, 18g/252ml).
       expect(detail.alternatives, hasLength(1));
       final alt = detail.alternatives.single;
       expect(alt.title, 'French Press — Ekstraksi Immersion Rendam Total');
@@ -364,7 +335,7 @@ void main() {
     });
 
     test('id tak dikenal → null', () async {
-      expect(await repo.getDetail(9999), isNull);
+      expect(await repo.getDetail('uuid-tidak-ada'), isNull);
     });
 
     test('tanpa recommendations → detail tetap ada, rekomendasi null',
@@ -379,7 +350,6 @@ void main() {
       expect(detail!.recommendation, isNull);
       expect(detail.alternatives, isEmpty);
       expect(detail.imagePath, isNull);
-      // Ringkasan tetap ter-generate meski tanpa rekomendasi.
       expect(detail.summaryText, contains('skor 86/100'));
     });
   });
@@ -390,7 +360,6 @@ void main() {
         fixture,
         createdAt: DateTime(2025, 3, 12),
       );
-      // Awal: belum dinilai.
       expect((await repo.getHistory()).first.personalRating, isNull);
 
       await repo.savePersonalRating(id, stars: 4, note: '  Aroma kuat  ');
@@ -416,7 +385,7 @@ void main() {
       expect(detail.personalRatingNote, isNull);
     });
 
-    test('bintang di luar 1–5 ditolak sebelum menulis DB', () async {
+    test('bintang di luar 1–5 ditolak sebelum menulis cloud', () async {
       final id = await repo.insertResult(
         fixture,
         createdAt: DateTime(2025, 3, 12),

@@ -1,8 +1,6 @@
-// Uji orkestrasi inti alur capture (Plan 2): template acak dari asset nyata
-// → `RecommendationResolver` (KB nyata) → `AnalysisRepository.insertResult`
-// ke SQLite in-memory → kolom `analyses` + `analysis_defects` +
-// `recommendations` konsisten, lalu `updateImagePath` (simulasi sukses
-// upload Cloudinary).
+// Uji orkestrasi capture → cloud: template → RecommendationResolver →
+// `save_analysis` (analyses + analysis_defects + recommendations). Foto
+// di-upload lebih dulu; URL-nya ikut payload, bukan di-update belakangan.
 
 import 'dart:math';
 
@@ -21,12 +19,14 @@ import 'package:pbl_sem5/features/analysis/data/sources/recommendation_resolver.
 import 'package:pbl_sem5/features/analysis/domain/analysis_result_builder.dart';
 import 'package:pbl_sem5/features/brew/data/repositories/brewing_repository_impl.dart';
 import 'package:pbl_sem5/shared/enums/quality_profile.dart';
+import '../helpers/fake_cloud_data_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
   late Database db;
+  late FakeCloudDataClient cloud;
   late AnalysisRepository repo;
 
   setUp(() async {
@@ -45,7 +45,8 @@ void main() {
       },
     );
     await KnowledgeBaseSeeder(db).seedIfEmpty();
-    repo = AnalysisRepository(db);
+    cloud = FakeCloudDataClient();
+    repo = AnalysisRepository(cloud, databaseOpener: () async => db);
   });
 
   tearDown(() async {
@@ -70,20 +71,17 @@ void main() {
     expect(recommendation, isNotNull,
         reason: 'KB harus punya resep default untuk ${template.species}|${template.roast}');
 
-    const localPath = '/tmp/roastmate_capture_test.jpg';
+    const secureUrl =
+        'https://res.cloudinary.com/demo/image/upload/v1/capture.jpg';
     final analysisId = await repo.insertResult(
       result,
       createdAt: DateTime(2025, 1, 1),
-      imagePath: localPath,
+      imagePath: secureUrl,
       recommendation: recommendation,
     );
 
-    // AC-01: kolom template tersimpan.
-    final row = (await db.query(
-      'analyses',
-      where: 'id = ?',
-      whereArgs: [analysisId],
-    )).single;
+    final row = cloud.tables['analyses']!.single;
+    expect(row['uuid'], analysisId);
     expect(row['name'], 'Gayo Natural');
     expect(row['batch_name'], 'Gayo Natural');
     expect(row['batch_label'], batchLabel);
@@ -92,8 +90,6 @@ void main() {
     expect(row['model_version'], 'template-v1');
     expect(row['visible_beans'], template.visibleBeans);
     expect(row['quality_score'], result.qualityScore);
-    // Kolom menyimpan nama kanonik Title Case (DATABASE_SCHEMA §11), bukan
-    // nama enum Dart.
     expect(
       row['quality_profile'],
       switch (result.qualityProfile) {
@@ -104,47 +100,34 @@ void main() {
     );
     expect((row['defect_rate'] as num).toDouble(),
         closeTo(result.defectRate, 1e-9));
-    expect(row['image_path'], localPath);
+    expect(row['image_path'], secureUrl);
     expect(row['roast_confidence'], template.roastConfidence);
     expect(row['shape_uniformity'], template.shapeUniformity);
     expect(row['size_uniformity'], template.sizeUniformity);
     expect(row['roast_uniformity'], template.roastUniformity);
 
-    // AC-03: defects ≤ 4 kelas, Σcounts == visible_beans.
-    final defectRows = await db.query(
-      'analysis_defects',
-      where: 'analysis_id = ?',
-      whereArgs: [analysisId],
-    );
+    final defectRows = cloud.tables['analysis_defects']!
+        .where((r) => r['analysis_uuid'] == analysisId)
+        .toList();
     expect(defectRows.length, lessThanOrEqualTo(4));
     expect(
       defectRows.fold<int>(0, (s, r) => s + (r['count'] as int)),
       template.visibleBeans,
     );
+    for (final row in defectRows) {
+      expect(
+        row['defect_class'],
+        isIn(['Normal', 'Quaker', 'Broken', 'Severe']),
+      );
+    }
 
-    // Rekomendasi + reason tersimpan (FK valid).
-    final recRow = (await db.query(
-      'recommendations',
-      where: 'analysis_id = ?',
-      whereArgs: [analysisId],
-    )).single;
+    final recRow = cloud.tables['recommendations']!.single;
+    expect(recRow['analysis_uuid'], analysisId);
     expect(recRow['primary_recipe_id'], recommendation!.recipeId);
     expect((recRow['reason'] as String).trim(), isNotEmpty);
-
-    // Simulasi sukses upload Cloudinary → image_path jadi secure URL.
-    const secureUrl =
-        'https://res.cloudinary.com/demo/image/upload/v1/capture.jpg';
-    await repo.updateImagePath(analysisId, secureUrl);
-    final after = (await db.query(
-      'analyses',
-      where: 'id = ?',
-      whereArgs: [analysisId],
-      columns: ['image_path'],
-    )).single;
-    expect(after['image_path'], secureUrl);
   });
 
-  test('nextBatchLabel berurutan mengikuti jumlah baris', () async {
+  test('nextBatchLabel mengikuti jumlah baris cloud', () async {
     expect(await repo.nextBatchLabel(), 'Batch #001');
 
     final source = AnalysisTemplateSource();

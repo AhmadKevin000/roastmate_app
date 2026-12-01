@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../shared/models/analysis_result.dart';
+import '../../../analysis/data/sources/analysis_cloud_repository.dart';
 import '../viewmodels/result_view_model.dart';
 import '../widgets/inspection_header.dart';
 import '../widgets/quality_score_card.dart';
@@ -15,14 +17,14 @@ import '../widgets/composition_breakdown_card.dart';
 import '../widgets/disclaimer_banner.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
 
-/// Layar Detail Inspeksi (Plan 3): data dibaca **dari SQLite per
-/// [analysisId]** (join knowledge base), bukan dari `state.extra`.
+/// Layar Detail Inspeksi: data dibaca **dari Supabase per [analysisId]**,
+/// bukan dari `state.extra`.
 ///
 /// [fallback] dipakai saat [analysisId] null (route `draft` setelah scan)
-/// atau baca DB gagal — data in-memory alur scan tetap tampil (AC-04).
-class InspectionDetailScreen extends StatefulWidget {
-  /// Id baris `analyses`; null bila belum tersimpan di DB.
-  final int? analysisId;
+/// atau baca cloud gagal — data in-memory alur scan tetap tampil (AC-04).
+class InspectionDetailScreen extends ConsumerStatefulWidget {
+  /// UUID baris `analyses`; null bila belum tersimpan di cloud.
+  final String? analysisId;
 
   /// Data in-memory cadangan (route extra, alur scan).
   final InspectionResult? fallback;
@@ -34,10 +36,12 @@ class InspectionDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<InspectionDetailScreen> createState() => _InspectionDetailScreenState();
+  ConsumerState<InspectionDetailScreen> createState() =>
+      _InspectionDetailScreenState();
 }
 
-class _InspectionDetailScreenState extends State<InspectionDetailScreen> {
+class _InspectionDetailScreenState
+    extends ConsumerState<InspectionDetailScreen> {
   late final ResultViewModel _viewModel;
   late final VoidCallback _removeListener;
 
@@ -47,6 +51,7 @@ class _InspectionDetailScreenState extends State<InspectionDetailScreen> {
     _viewModel = ResultViewModel(
       analysisId: widget.analysisId,
       fallback: widget.fallback,
+      repository: ref.read(analysisRepositoryProvider),
     );
     _removeListener = _viewModel.addListener(
       (_) {
@@ -169,8 +174,7 @@ class _InspectionDetailScreenState extends State<InspectionDetailScreen> {
                     const SizedBox(height: RoastmateSpacing.xl),
                     PersonalRatingCard(
                       ratingKey: result.batchLabel,
-                      analysisId: widget.analysisId ??
-                          (detail.analysisId > 0 ? detail.analysisId : null),
+                      analysisId: widget.analysisId ?? detail.analysisId,
                       initialStars: detail.personalRating,
                       initialNote: detail.personalRatingNote,
                     ),

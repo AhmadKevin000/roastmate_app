@@ -1,38 +1,21 @@
-// Uji query SQL sumber data Beranda terhadap SQLite sungguhan (in-memory),
-// memakai DDL kanonik dari `core/database/schema.dart`.
+// Uji agregasi Beranda dari cloud (RPC `user_stats` + select terbaru),
+// memakai fake client — tanpa Supabase dan tanpa SQLite.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'package:pbl_sem5/core/database/schema.dart';
 import 'package:pbl_sem5/features/home/data/sources/analysis_summary_source.dart';
+import '../../../helpers/fake_cloud_data_client.dart';
 
-Future<Database> _openInMemoryDatabase() {
-  return databaseFactoryFfi.openDatabase(
-    inMemoryDatabasePath,
-    options: OpenDatabaseOptions(
-      version: kSchemaVersion,
-      onCreate: (db, version) async {
-        for (final stmt in kCreateTableStatements) {
-          await db.execute(stmt);
-        }
-        for (final stmt in kCreateIndexStatements) {
-          await db.execute(stmt);
-        }
-      },
-    ),
-  );
-}
-
-Future<void> _insertAnalysis(
-  Database db, {
+void _insertAnalysis(
+  FakeCloudDataClient cloud, {
   String? name = 'Batch A',
   String createdAt = '2026-03-12T10:24:00',
   String? species = 'Arabica',
   int? visibleBeans = 24,
   int? qualityScore = 82,
-}) async {
-  await db.insert('analyses', <String, Object?>{
+}) {
+  cloud.tables['analyses']!.add(<String, dynamic>{
+    'uuid': cloud.nextUuid(),
     'created_at': createdAt,
     'name': name,
     'species': species,
@@ -42,21 +25,15 @@ Future<void> _insertAnalysis(
 }
 
 void main() {
-  sqfliteFfiInit();
+  late FakeCloudDataClient cloud;
+  late CloudAnalysisSummarySource source;
 
-  late Database db;
-  late SqliteAnalysisSummarySource source;
-
-  setUp(() async {
-    db = await _openInMemoryDatabase();
-    source = SqliteAnalysisSummarySource(databaseOpener: () async => db);
+  setUp(() {
+    cloud = FakeCloudDataClient();
+    source = CloudAnalysisSummarySource(cloud);
   });
 
-  tearDown(() async {
-    await db.close();
-  });
-
-  test('database kosong: total 0, rata-rata dan kartu terakhir kosong', () async {
+  test('cloud kosong: total 0, rata-rata null, kartu terakhir kosong', () async {
     final snapshot = await source.fetchSummary();
 
     expect(snapshot.totalAnalyses, 0);
@@ -66,10 +43,10 @@ void main() {
   });
 
   test('menghitung total, rata-rata skor, dan komposisi species', () async {
-    await _insertAnalysis(db, species: 'Arabica', qualityScore: 88);
-    await _insertAnalysis(db, species: 'Arabica', qualityScore: 74);
-    await _insertAnalysis(db, species: 'Robusta', qualityScore: 60);
-    await _insertAnalysis(db, species: 'Mixed', qualityScore: 82);
+    _insertAnalysis(cloud, species: 'Arabica', qualityScore: 88);
+    _insertAnalysis(cloud, species: 'Arabica', qualityScore: 74);
+    _insertAnalysis(cloud, species: 'Robusta', qualityScore: 60);
+    _insertAnalysis(cloud, species: 'Mixed', qualityScore: 82);
 
     final snapshot = await source.fetchSummary();
 
@@ -83,8 +60,8 @@ void main() {
   });
 
   test('species NULL tidak dihitung ke komposisi', () async {
-    await _insertAnalysis(db, species: 'Arabica');
-    await _insertAnalysis(db, species: null);
+    _insertAnalysis(cloud, species: 'Arabica');
+    _insertAnalysis(cloud, species: null);
 
     final snapshot = await source.fetchSummary();
 
@@ -93,8 +70,8 @@ void main() {
   });
 
   test('rata-rata mengabaikan skor NULL, bukan menghitungnya 0', () async {
-    await _insertAnalysis(db, qualityScore: 90);
-    await _insertAnalysis(db, qualityScore: null);
+    _insertAnalysis(cloud, qualityScore: 90);
+    _insertAnalysis(cloud, qualityScore: null);
 
     final snapshot = await source.fetchSummary();
 
@@ -103,9 +80,9 @@ void main() {
   });
 
   test('kartu terakhir terurut terbaru dan dibatasi recentLimit', () async {
-    await _insertAnalysis(db, name: 'Paling lama', createdAt: '2026-03-01T08:00:00');
-    await _insertAnalysis(db, name: 'Terbaru', createdAt: '2026-03-20T09:30:00');
-    await _insertAnalysis(db, name: 'Tengah', createdAt: '2026-03-10T14:00:00');
+    _insertAnalysis(cloud, name: 'Paling lama', createdAt: '2026-03-01T08:00:00');
+    _insertAnalysis(cloud, name: 'Terbaru', createdAt: '2026-03-20T09:30:00');
+    _insertAnalysis(cloud, name: 'Tengah', createdAt: '2026-03-10T14:00:00');
 
     final snapshot = await source.fetchSummary(recentLimit: 2);
 
@@ -115,7 +92,6 @@ void main() {
       <String>['Terbaru', 'Tengah'],
     );
     expect(snapshot.recentRows.first['created_at'], '2026-03-20T09:30:00');
-    // Total tetap seluruh riwayat, bukan hanya yang tampil.
     expect(snapshot.totalAnalyses, 3);
   });
 }

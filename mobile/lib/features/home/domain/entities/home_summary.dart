@@ -28,7 +28,7 @@ class HomeAnalysisSummary {
     this.personalRating,
   });
 
-  final int id;
+  final String id;
   final String name;
   final DateTime createdAt;
   final String species;

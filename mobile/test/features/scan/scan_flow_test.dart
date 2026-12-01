@@ -9,14 +9,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pbl_sem5/features/analysis/data/sources/analysis_cloud_repository.dart';
 import 'package:pbl_sem5/features/scan/presentation/viewmodels/scan_setup_view_model.dart';
 import 'package:pbl_sem5/features/scan/presentation/viewmodels/scan_view_model.dart';
 import 'package:pbl_sem5/features/scan/presentation/views/scan_view.dart';
 import 'package:pbl_sem5/inference/batch_aggregation.dart';
 import 'package:pbl_sem5/inference/inference_pipeline.dart';
-import 'package:pbl_sem5/shared/enums/defect_class.dart';
 import 'package:pbl_sem5/shared/models/analysis_result.dart';
+import '../../helpers/fake_cloud_data_client.dart';
 
 const BatchSummary _kSummary = BatchSummary(
   visibleBeans: 28,
@@ -70,40 +72,45 @@ class _EmptyPipeline implements InferencePipeline {
       throw const NoBeansDetectedException();
 }
 
-Widget _app({InferencePipeline pipeline = const _FakePipeline()}) =>
-    ProviderScope(
-      overrides: [
-        scanBatchNameProvider.overrideWith((ref) => 'Gayo Natural'),
-        cameraViewModelProvider.overrideWith(
-          (ref) => _FakeCameraViewModel(XFile('/tmp/fake_batch.jpg')),
-        ),
-        inferencePipelineProvider.overrideWithValue(pipeline),
-      ],
-      child: MaterialApp.router(
-        routerConfig: GoRouter(
-          initialLocation: '/scan',
-          routes: <RouteBase>[
-            GoRoute(
-              path: '/scan',
-              builder: (context, state) => const CameraScreen(),
-            ),
-            GoRoute(
-              path: '/result/:analysisId',
-              builder: (context, state) {
-                final result = state.extra as InspectionResult?;
-                return Scaffold(
-                  body: Center(
-                    child: Text('RESULT:${result?.batchName ?? 'null'}'),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
+Widget _app({InferencePipeline pipeline = const _FakePipeline()}) {
+  final cloud = FakeCloudDataClient(userId: null);
+  return ProviderScope(
+    overrides: [
+      analysisRepositoryProvider.overrideWithValue(AnalysisRepository(cloud)),
+      scanBatchNameProvider.overrideWith((ref) => 'Gayo Natural'),
+      cameraViewModelProvider.overrideWith(
+        (ref) => _FakeCameraViewModel(XFile('/tmp/fake_batch.jpg')),
       ),
-    );
+      inferencePipelineProvider.overrideWithValue(pipeline),
+    ],
+    child: MaterialApp.router(
+      routerConfig: GoRouter(
+        initialLocation: '/scan',
+        routes: <RouteBase>[
+          GoRoute(
+            path: '/scan',
+            builder: (context, state) => const CameraScreen(),
+          ),
+          GoRoute(
+            path: '/result/:analysisId',
+            builder: (context, state) {
+              final result = state.extra as InspectionResult?;
+              return Scaffold(
+                body: Center(
+                  child: Text('RESULT:${result?.batchName ?? 'null'}'),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
   testWidgets(
     'Shutter menampilkan loading lalu membuka hasil dengan nama biji',
     (tester) async {
@@ -128,9 +135,9 @@ void main() {
 
       expect(find.text('RESULT:Gayo Natural'), findsOneWidget);
 
-      // DB gagal (tanpa sqflite di lingkungan widget) → snackbar (AC-04),
-      // layar hasil tetap terbuka dari data in-memory.
-      expect(find.text('Gagal menyimpan ke riwayat'), findsOneWidget);
+      // Simpan cloud gagal (tanpa user) → antrean + snackbar, layar hasil
+      // tetap terbuka dari data in-memory (AC-04).
+      expect(find.text('Analisis akan dikirim saat koneksi kembali.'), findsOneWidget);
 
       // Layar kamera harus keluar dari stack (kamera dilepas) — bukan tetap
       // aktif di belakang halaman hasil.

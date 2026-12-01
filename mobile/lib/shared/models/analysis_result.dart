@@ -26,8 +26,8 @@ class InspectionResult {
   final List<BeanDetection> detections;
   final String modelVersion;
 
-  /// ID baris `analyses` (diisi saat dibaca dari DB).
-  final int? analysisId;
+  /// UUID baris `analyses` di Supabase (diisi saat dibaca dari cloud).
+  final String? analysisId;
 
   /// Path foto capture lokal (Plan 3) — dipakai detail fallback saat
   /// `analysisId` belum ada di DB; setelah upload sukses, URL Cloudinary
@@ -48,6 +48,10 @@ class InspectionResult {
 
   /// Sebaran roast per biji, mis. `{'Light': 0.8, 'Medium': 0.2}`.
   final Map<String, double>? roastDistribution;
+
+  /// Nilai `defect_rate` yang tersimpan di cloud. Bila ada, dipakai apa adanya;
+  /// hasil baru tetap memakai hitungan keras dari [defectCounts].
+  final double? storedDefectRate;
 
   InspectionResult({
     required this.batchLabel,
@@ -70,6 +74,7 @@ class InspectionResult {
     this.roastUniformity = 0,
     this.roastConfidence,
     this.roastDistribution,
+    this.storedDefectRate,
   });
 
   /// Salinan dengan sebagian field diganti (mis. menimpa `batchName` dari
@@ -88,13 +93,14 @@ class InspectionResult {
     List<AlternativeMethod>? alternatives,
     List<BeanDetection>? detections,
     String? modelVersion,
-    int? analysisId,
+    String? analysisId,
     String? imagePath,
     double? shapeUniformity,
     double? sizeUniformity,
     double? roastUniformity,
     double? roastConfidence,
     Map<String, double>? roastDistribution,
+    double? storedDefectRate,
   }) {
     return InspectionResult(
       batchLabel: batchLabel ?? this.batchLabel,
@@ -117,6 +123,7 @@ class InspectionResult {
       roastUniformity: roastUniformity ?? this.roastUniformity,
       roastConfidence: roastConfidence ?? this.roastConfidence,
       roastDistribution: roastDistribution ?? this.roastDistribution,
+      storedDefectRate: storedDefectRate ?? this.storedDefectRate,
     );
   }
 
@@ -124,7 +131,7 @@ class InspectionResult {
 
   /// Defect rate **berbobot** sesuai PRD AC-03 (delegasi ke [QualityEngine]).
   double get defectRate =>
-      QualityEngine.defectRate(defectCounts, visibleBeans);
+      storedDefectRate ?? QualityEngine.defectRate(defectCounts, visibleBeans);
 
   QualityProfile get qualityProfile => QualityEngine.profile(qualityScore);
 

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/database/app_database.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
@@ -9,20 +8,17 @@ import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/widgets/roastmate_app_header.dart';
 import '../../data/sources/mock_analysis_history.dart';
 import '../../data/sources/analysis_repository.dart';
-import '../../domain/entities/analysis_history_item.dart';
 import '../widgets/history_filter_bar.dart';
 import '../widgets/history_card.dart';
 import '../widgets/history_export_card.dart';
-import '../../../sync/data/sync_coordinator.dart';
 
 /// Layar Riwayat Analisis (tab Analisis).
 ///
-/// Sumber data: SQLite lewat [AnalysisRepository]. Bila [items] diberikan
-/// (mis. dari test), nilainya dipakai apa adanya. Bila database kosong atau
-/// gagal dibuka, fallback ke [mockAnalysisHistory] agar UI tetap bisa
-/// didemokan sebelum pipeline analisis menyimpan data nyata.
+/// Sumber data: Supabase lewat [AnalysisRepository]. Bila [items] diberikan
+/// (mis. dari test), nilainya dipakai apa adanya. Bila cloud kosong atau gagal,
+/// fallback ke [mockAnalysisHistory] agar UI tetap bisa didemokan.
 class AnalysisHistoryScreen extends ConsumerStatefulWidget {
-  /// Daftar item riwayat. Bila null, muat dari SQLite (fallback ke mock).
+  /// Daftar item riwayat. Bila null, muat dari cloud (fallback ke mock).
   final List<AnalysisHistoryItem>? items;
 
   const AnalysisHistoryScreen({super.key, this.items});
@@ -54,12 +50,11 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   Future<void> _loadItems() async {
     setState(() => _loading = true);
     try {
-      final db = await AppDatabase.instance.database;
-      final history = await AnalysisRepository(db).getHistory();
+      final history = await ref.read(analysisRepositoryProvider).getHistory();
       if (!mounted) return;
       setState(() => _loadedItems = history);
     } catch (_) {
-      // Database belum siap (mis. di platform belum didukung) — pakai mock.
+      // Cloud belum siap / belum login — pakai mock agar UI tetap tampil.
       if (!mounted) return;
       setState(() => _loadedItems = mockAnalysisHistory);
     } finally {
@@ -88,8 +83,8 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   }
 
   Future<void> _openDetail(AnalysisHistoryItem item) async {
-    // Navigasi per id (Plan 3): detail dibaca dari SQLite. Item mock
-    // (tanpa id) → segmen non-int + extra in-memory (fallback router).
+    // Navigasi per uuid: detail dibaca dari cloud. Item mock (tanpa id)
+    // → segmen `mock` + extra in-memory (fallback router).
     final id = item.detail.analysisId;
     await context.push('/history/${id ?? 'mock'}', extra: item.detail);
     // Penilaian pribadi bisa berubah di Detail Inspeksi (v8) — muat ulang
@@ -100,7 +95,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   /// Hapus satu analisis + children (cascade) lalu muat ulang (v6).
   Future<void> _confirmDelete(AnalysisHistoryItem item) async {
     final id = item.detail.analysisId;
-    if (id == null) return; // item mock — tidak ada baris DB
+    if (id == null) return; // item mock — tidak ada baris cloud
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -128,9 +123,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     if (confirmed != true) return;
 
     try {
-      final db = await AppDatabase.instance.database;
-      await AnalysisRepository(db).deleteAnalysis(id);
-      ref.read(syncCoordinatorProvider).scheduleSync();
+      await ref.read(analysisRepositoryProvider).deleteAnalysis(id);
       await _loadItems();
       if (mounted) {
         ScaffoldMessenger.of(

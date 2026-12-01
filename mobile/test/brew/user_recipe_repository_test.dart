@@ -1,8 +1,5 @@
-// Test CRUD resep user (`user_brew_recipes`) — SQLite in-memory via ffi.
-//
-// Ekspektasi mengikuti `docs/DATABASE_SCHEMA.md` §9.5 dan Plan 4 §2:
-// id `U<epoch-micros>`, mapping `source='USER'`/`isDefault=false`/`steps=[]`,
-// urutan `created_at DESC`, FK ke `brew_methods`.
+// Test CRUD resep user (`user_brew_recipes`) terhadap fake cloud. KB lokal
+// in-memory tetap dipakai untuk validasi `method_id`.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -10,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:pbl_sem5/core/database/schema.dart';
 import 'package:pbl_sem5/features/brew/data/repositories/brewing_repository_impl.dart';
 import 'package:pbl_sem5/features/brew/domain/entities/brew_recipe.dart';
+import '../helpers/fake_cloud_data_client.dart';
 
 /// Database in-memory skema terkini + satu metode KB agar FK `method_id`
 /// bisa lolos.
@@ -73,11 +71,13 @@ void main() {
   sqfliteFfiInit();
 
   late Database db;
+  late FakeCloudDataClient cloud;
   late BrewingRepositoryImpl repo;
 
   setUp(() async {
     db = await openRecipeDatabase();
-    repo = BrewingRepositoryImpl(database: db);
+    cloud = FakeCloudDataClient();
+    repo = BrewingRepositoryImpl(database: db, cloudClient: cloud);
   });
 
   tearDown(() async {

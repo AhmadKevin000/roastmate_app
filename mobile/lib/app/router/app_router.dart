@@ -86,16 +86,16 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/result/:analysisId',
       builder: (context, state) => InspectionDetailScreen(
-        // Int → id baris `analyses` (baca DB). Non-int (`draft`, `scan-*`)
-        // → analysisId null → fallback `state.extra` (alur scan, Plan 3).
-        analysisId: int.tryParse(state.pathParameters['analysisId'] ?? ''),
+        // UUID baris `analyses` di cloud. `draft` → analysisId null →
+        // fallback `state.extra` (alur scan).
+        analysisId: state.pathParameters['analysisId'],
         fallback: state.extra as InspectionResult?,
       ),
     ),
     GoRoute(
       path: '/history/:analysisId',
       builder: (context, state) => InspectionDetailScreen(
-        analysisId: int.tryParse(state.pathParameters['analysisId'] ?? ''),
+        analysisId: state.pathParameters['analysisId'],
         fallback: state.extra as InspectionResult?,
       ),
     ),

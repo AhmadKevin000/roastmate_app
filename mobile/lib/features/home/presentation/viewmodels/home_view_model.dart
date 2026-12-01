@@ -47,7 +47,7 @@ class HomeViewModel extends StateNotifier<HomeState> {
 
 /// Repository Beranda (dapat di-override pada test).
 final homeRepositoryProvider = Provider<HomeRepository>(
-  (ref) => HomeRepository(SqliteAnalysisSummarySource()),
+  (ref) => HomeRepository(ref.watch(analysisSummarySourceProvider)),
 );
 
 /// State Beranda untuk widget.
