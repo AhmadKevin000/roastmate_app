@@ -104,8 +104,19 @@ Future<List<RawBeanData>> _runPipeline({
   final roastProbs = _classifyAll(source, limited, roastPath);
   final defectProbs = _classifyAll(source, limited, defectPath);
 
+  // Filter SETELAH ketiga classifier, supaya indeks biji tetap sinkron.
+  final valid = <int>[];
+  for (var i = 0; i < limited.length; i++) {
+    if (speciesProbs[i] != null &&
+        roastProbs[i] != null &&
+        defectProbs[i] != null) {
+      valid.add(i);
+    }
+  }
+  if (valid.isEmpty) throw const TooFewBeansException(0);
+
   return <RawBeanData>[
-    for (var i = 0; i < limited.length; i++)
+    for (final i in valid)
       RawBeanData(
         box: <double>[
           limited[i].x1,
@@ -114,9 +125,9 @@ Future<List<RawBeanData>> _runPipeline({
           limited[i].y2,
         ],
         detectConfidence: limited[i].confidence,
-        speciesProbs: speciesProbs[i],
-        roastProbs: roastProbs[i],
-        defectProbs: defectProbs[i],
+        speciesProbs: speciesProbs[i]!,
+        roastProbs: roastProbs[i]!,
+        defectProbs: defectProbs[i]!,
       ),
   ];
 }
@@ -172,7 +183,8 @@ List<RawDetection> _detect(
 }
 
 /// Klasifikasi semua kotak dengan satu model (dimuat sekali, lalu ditutup).
-List<List<double>> _classifyAll(
+/// `null` untuk biji dengan crop terlalu kecil — lihat `cropNormalized`.
+List<List<double>?> _classifyAll(
   img.Image source,
   List<RawDetection> boxes,
   String modelPath,
@@ -186,9 +198,13 @@ List<List<double>> _classifyAll(
     final classCount = outputTensor.shape.last;
     final outBytes = Uint8List(outputTensor.numBytes());
 
-    final results = <List<double>>[];
+    final results = <List<double>?>[];
     for (final box in boxes) {
       final crop = cropNormalized(source, box.x1, box.y1, box.x2, box.y2);
+      if (crop == null) {
+        results.add(null);
+        continue;
+      }
       final input = toClassifierInput(crop);
       interpreter.run(input.buffer, outBytes.buffer);
       final probs = outBytes.buffer.asFloat32List();
