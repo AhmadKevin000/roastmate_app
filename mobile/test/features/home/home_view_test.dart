@@ -99,16 +99,15 @@ Widget _app({AnalysisSummarySnapshot? snapshot, Object? error}) {
 }
 
 void main() {
-  testWidgets('menampilkan angka agregat dan kartu dari repository', (
+  testWidgets('menampilkan kartu analisis terakhir dari repository', (
     tester,
   ) async {
     await tester.pumpWidget(_app(snapshot: _filledSnapshot()));
     await tester.pumpAndSettle();
 
-    // Agregat: total batch, rata-rata, grade turunan.
-    expect(find.text('Total 2 Batch'), findsOneWidget);
-    expect(find.text('84.5'), findsOneWidget);
-    expect(find.text('GRADE: PREMIUM'), findsOneWidget);
+    // Statistik agregat pindah ke Profil (F9) — Beranda hanya kartu terakhir.
+    expect(find.text('Komposisi Jenis Biji'), findsNothing);
+    expect(find.text('Total Analisis'), findsNothing);
 
     // Kartu terakhir memakai nama & skor dari baris database.
     expect(find.text('Gayo Natural Anaerob'), findsOneWidget);

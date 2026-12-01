@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../core/auth/auth_controller.dart';
+import '../../../../../core/network/supabase_service.dart';
 import '../../../../../core/theme/roastmate_colors.dart';
 import '../../../../../core/widgets/roastmate_app_header.dart';
+import '../../../profile/data/profile_repository.dart';
+import '../../../profile/presentation/widgets/stats_section.dart';
 import '../../../scan/data/scan_save_service.dart';
 
-/// Layar profil (FR-10): status login, sinkronisasi manual, logout.
+/// Layar profil (FR-10): akun, edit nama, statistik cloud, logout.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -41,6 +44,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
     } finally {
       if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _editName(String currentName) async {
+    final controller = TextEditingController(text: currentName);
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit nama'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            hintText: 'Nama tampilan',
+            counterText: '',
+          ),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (newName == null || newName.isEmpty || newName == currentName) return;
+
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .updateDisplayName(newName);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Nama diperbarui.')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan nama. Coba lagi.')),
+        );
     }
   }
 
@@ -102,24 +154,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: const Text('Daftar akun baru'),
             ),
           ] else ...[
-            Card(
-              margin: EdgeInsets.zero,
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: RoastmateColors.surfaceContainer,
-                  child: Text(
-                    (auth.email ?? '?')[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: RoastmateColors.primary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                title: Text(auth.email ?? '-'),
-                subtitle: const Text('Riwayat tersinkron ke akun ini'),
-              ),
+            _AccountCard(
+              displayName: auth.displayName ?? auth.email ?? '-',
+              email: auth.email ?? '-',
+              onEditName: () =>
+                  _editName(auth.displayName ?? auth.email ?? '-'),
             ),
             const SizedBox(height: 16),
+            StatsSection(
+              repository: ProfileRepository(
+                () => ref.read(supabaseServiceProvider).client,
+              ),
+            ),
             FilledButton.icon(
               onPressed: _syncing ? null : _retryQueue,
               style: FilledButton.styleFrom(
@@ -177,6 +223,60 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Kartu akun: avatar inisial, nama, email read-only.
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({
+    required this.displayName,
+    required this.email,
+    required this.onEditName,
+  });
+
+  final String displayName;
+  final String email;
+  final VoidCallback onEditName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: RoastmateColors.surfaceContainer,
+          child: Text(
+            displayName.isNotEmpty ? displayName[0].toUpperCase() : '?',
+            style: const TextStyle(
+              color: RoastmateColors.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        title: Text(displayName),
+        subtitle: Row(
+          children: [
+            Flexible(
+              child: Text(
+                email,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.lock_outline,
+              size: 12,
+              color: RoastmateColors.iconMuted,
+            ),
+          ],
+        ),
+        trailing: IconButton(
+          tooltip: 'Edit nama',
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          onPressed: onEditName,
+        ),
       ),
     );
   }

@@ -5,17 +5,29 @@ import '../network/supabase_service.dart';
 
 /// State sesi user (D-29).
 class AuthState {
-  const AuthState({this.userId, this.email, this.unavailable = false});
+  const AuthState({
+    this.userId,
+    this.email,
+    this.displayName,
+    this.unavailable = false,
+  });
 
   /// null = belum login.
   final String? userId;
   final String? email;
+
+  /// Nama tampilan dari `profiles.display_name`; null sampai dimuat.
+  final String? displayName;
 
   /// true = Supabase tidak dikonfigurasi (`.env` kosong) — fitur akun
   /// ditampilkan sebagai nonaktif.
   final bool unavailable;
 
   bool get loggedIn => userId != null;
+}
+
+extension on String? {
+  bool get isNotNullOrEmpty => this != null && this!.trim().isNotEmpty;
 }
 
 /// Controller sesi auth. Membaca session awal Supabase lalu mendengarkan
@@ -32,6 +44,10 @@ class AuthController extends Notifier<AuthState> {
     // Dengarkan perubahan sesi (login, logout, refresh token).
     client.auth.onAuthStateChange.listen((data) {
       state = _stateFromSession(client);
+      if (data.event == AuthChangeEvent.initialSession ||
+          data.event == AuthChangeEvent.signedIn) {
+        _refreshDisplayName();
+      }
     });
 
     return _stateFromSession(client);
@@ -48,6 +64,7 @@ class AuthController extends Notifier<AuthState> {
     final client = _requireClient();
     await client.auth.signInWithPassword(email: email, password: password);
     state = _stateFromSession(client);
+    await _refreshDisplayName();
   }
 
   /// Daftar akun baru. Melempar `AuthApiException` bila email terpakai.
@@ -56,6 +73,47 @@ class AuthController extends Notifier<AuthState> {
     await client.auth.signUp(email: email, password: password);
     // Session bisa langsung terbentuk (email confirmation off) atau belum.
     state = _stateFromSession(client);
+    await _refreshDisplayName();
+  }
+
+  /// Ambil `display_name` dari tabel `profiles` dan masukkan ke state.
+  /// Gagal (offline/tabel belum ada) diabaikan — nama fallback ke email.
+  Future<void> _refreshDisplayName() async {
+    final client = ref.read(supabaseServiceProvider).client;
+    final userId = state.userId;
+    if (client == null || userId == null) return;
+
+    try {
+      final rows = await client
+          .from('profiles')
+          .select('display_name')
+          .eq('user_id', userId)
+          .limit(1);
+      final name = rows.isEmpty ? null : rows.first['display_name'] as String?;
+      if (!name.isNotNullOrEmpty) return;
+      state = AuthState(
+        userId: state.userId,
+        email: state.email,
+        displayName: name,
+      );
+    } catch (_) {
+      // Nama tetap null; UI fallback ke prefix email.
+    }
+  }
+
+  /// Simpan nama baru ke `profiles` lalu muat ulang state.
+  Future<void> updateDisplayName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    final client = _requireClient();
+    final userId = state.userId;
+    if (userId == null) throw StateError('Harus masuk untuk ubah nama.');
+
+    await client.from('profiles').upsert(<String, Object?>{
+      'user_id': userId,
+      'display_name': trimmed,
+    });
+    await _refreshDisplayName();
   }
 
   Future<void> signOut() async {
