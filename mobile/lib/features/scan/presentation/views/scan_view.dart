@@ -386,6 +386,12 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     } on NoBeansDetectedException catch (e) {
       await _abortAnalysis(e.toString());
       return;
+    } on LowQualityImageException catch (e) {
+      await _abortAnalysis(e.message);
+      return;
+    } on TooFewBeansException catch (e) {
+      await _abortAnalysis(e.toString());
+      return;
     } on InferenceException catch (e) {
       await _abortAnalysis(e.message);
       return;

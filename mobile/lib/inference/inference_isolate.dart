@@ -13,6 +13,8 @@ import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import 'image_ops.dart';
+import 'image_quality.dart';
+import 'inference_exceptions.dart';
 import 'yolo_postprocess.dart';
 
 /// Batas jumlah biji yang diklasifikasi (jaga latensi & RAM).
@@ -75,6 +77,11 @@ Future<List<RawBeanData>> _runPipeline({
       ? decoded
       : decoded.convert(numChannels: 3);
 
+  // ---- 0) Quality gate — tolak foto tak layak sebelum bayar biaya deteksi
+  //         (D-03: di dalam isolate yang sama, sebelum detektor).
+  final quality = checkImageQuality(source);
+  if (!quality.ok) throw LowQualityImageException(quality.reason!);
+
   // ---- 1) Detector ----
   final boxes = _detect(
     source,
@@ -83,6 +90,10 @@ Future<List<RawBeanData>> _runPipeline({
     iouThreshold: kDetectorIou,
   );
   if (boxes.isEmpty) return const <RawBeanData>[];
+
+  if (boxes.length < kMinBeansForAnalysis) {
+    throw TooFewBeansException(boxes.length);
+  }
 
   final limited = boxes.length > kMaxBeans
       ? boxes.sublist(0, kMaxBeans)

@@ -12,20 +12,14 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'batch_aggregation.dart';
+import 'inference_exceptions.dart';
 import 'inference_isolate.dart';
 import 'model_asset_cache.dart';
 
+export 'inference_exceptions.dart';
+
 /// Versi pipeline yang disimpan di `analyses.model_version`.
 const String kModelVersion = 'ml-v1 (yolov8n-fp16 + mobilenetv3-fp32)';
-
-/// Tidak ada biji yang terdeteksi pada foto.
-class NoBeansDetectedException implements Exception {
-  const NoBeansDetectedException();
-
-  @override
-  String toString() =>
-      'Tidak ada biji kopi yang terdeteksi. Dekatkan kamera dan coba lagi.';
-}
 
 /// Foto gagal dianalisis (format rusak / model error).
 class InferenceException implements Exception {
@@ -44,6 +38,8 @@ class InferencePipeline {
   /// Analisis satu foto dan kembalikan ringkasan batch.
   ///
   /// Melempar [NoBeansDetectedException] bila detektor tidak menemukan biji,
+  /// [LowQualityImageException] bila foto ditolak quality gate,
+  /// [TooFewBeansException] bila biji di bawah ambang, dan
   /// [InferenceException] untuk kegagalan lain.
   Future<BatchSummary> analyze(String imagePath) async {
     final ModelPaths paths;
@@ -62,6 +58,10 @@ class InferencePipeline {
         roastPath: paths.roast,
         defectPath: paths.defect,
       );
+    } on LowQualityImageException {
+      rethrow;
+    } on TooFewBeansException {
+      rethrow;
     } catch (e) {
       throw InferenceException('Analisis gagal: $e');
     }
