@@ -428,7 +428,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
 
     // 2) Upload dulu supaya `image_path` sudah URL saat baris dibuat.
     final minimumDelay = Future<void>.delayed(const Duration(seconds: 1));
-    final uploadUrl = await ref.read(scanUploadServiceProvider).upload(image.path);
+    final uploadUrl = await ref
+        .read(scanUploadServiceProvider)
+        .upload(image.path);
     await minimumDelay;
     if (!mounted) return;
 
@@ -443,11 +445,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
 
     // 3) Simpan cloud. Gagal → antrean + snackbar, hasil tetap tampil (AC-04).
     final savedId = await saveService.save(
-      QueuedScan(
-        uuid: uuid,
-        payload: payload,
-        localImagePath: image.path,
-      ),
+      QueuedScan(uuid: uuid, payload: payload, localImagePath: image.path),
     );
     if (savedId == null && mounted) {
       ScaffoldMessenger.of(context)
@@ -461,6 +459,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     if (!mounted) return;
 
     setState(() => _isAnalyzing = false);
+    // Minta Detail Inspeksi membuka dialog nama batch otomatis (sekali).
+    ref.read(promptBatchNameProvider.notifier).state = true;
     context.pushReplacement(
       '/result/${savedId ?? 'draft'}',
       extra: result.copyWith(imagePath: image.path, analysisId: savedId),

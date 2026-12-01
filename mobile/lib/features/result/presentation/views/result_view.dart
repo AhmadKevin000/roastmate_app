@@ -16,6 +16,7 @@ import '../widgets/visual_evidence_card.dart';
 import '../widgets/composition_breakdown_card.dart';
 import '../widgets/disclaimer_banner.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
+import '../../../scan/presentation/viewmodels/scan_setup_view_model.dart';
 
 /// Layar Detail Inspeksi: data dibaca **dari Supabase per [analysisId]**,
 /// bukan dari `state.extra`.
@@ -40,6 +41,7 @@ class _InspectionDetailScreenState
     extends ConsumerState<InspectionDetailScreen> {
   late final ResultViewModel _viewModel;
   late final VoidCallback _removeListener;
+  bool _autoPromptDone = false;
 
   @override
   void initState() {
@@ -64,6 +66,21 @@ class _InspectionDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    // Alur scan baru → tawarkan nama batch otomatis sekali, setelah data
+    // tampil. Dialog hanya terbuka bila flag di-set (bukan dari riwayat).
+    if (!_autoPromptDone && _viewModel.viewState.content != null) {
+      _autoPromptDone = true;
+      final shouldPrompt = ref.read(promptBatchNameProvider.notifier).state;
+      if (shouldPrompt) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref.read(promptBatchNameProvider.notifier).state = false;
+          _editBatchName(
+            _viewModel.viewState.content?.displayResult.batchName ?? '',
+          );
+        });
+      }
+    }
     return Scaffold(
       backgroundColor: RoastmateColors.background,
       appBar: const RoastmateAppBar(title: 'Detail Inspeksi'),
