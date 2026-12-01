@@ -8,6 +8,7 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/widgets/roastmate_app_header.dart';
 import '../viewmodels/brew_view_model.dart';
+import '../widgets/brew_filter_bar.dart';
 import '../widgets/brew_method_card.dart';
 import '../widgets/brewing_tip_card.dart';
 import '../widgets/user_recipe_card.dart';
@@ -32,6 +33,18 @@ class BrewCatalogScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildTitleRow(context, state),
+            const SizedBox(height: RoastmateSpacing.lg),
+            BrewFilterBar(
+              ownership: state.ownership,
+              speciesFilter: state.speciesFilter,
+              roastFilter: state.roastFilter,
+              onOwnership: (value) =>
+                  ref.read(brewCatalogProvider.notifier).setOwnership(value),
+              onSpecies: (value) =>
+                  ref.read(brewCatalogProvider.notifier).setSpeciesFilter(value),
+              onRoast: (value) =>
+                  ref.read(brewCatalogProvider.notifier).setRoastFilter(value),
+            ),
             const SizedBox(height: RoastmateSpacing.lg),
             if (state.isLoading)
               const Padding(
@@ -67,48 +80,55 @@ class BrewCatalogScreen extends ConsumerWidget {
                   ),
                 ),
               )
-            else if (state.isEmpty)
-              _buildEmpty(context)
-            else
-              for (final method in state.methods)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: RoastmateSpacing.lg),
-                  child: BrewMethodCard(
-                    method: method,
-                    recipe: state.recipeForMethod(method.methodId),
-                    onStartSetup: () => _openDetail(context, method.methodId),
-                  ),
-                ),
-            const SizedBox(height: RoastmateSpacing.sm),
-            if (!state.isLoading && state.errorMessage == null) ...[
-              _buildUserRecipesHeader(state),
-              const SizedBox(height: RoastmateSpacing.sm),
-              if (state.userRecipes.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: RoastmateSpacing.sm,
-                  ),
-                  child: Text(
-                    'Belum ada resep buatanmu — ketuk tombol + di pojok '
-                    'kanan bawah untuk menambah.',
-                    style: RoastmateText.bodySm.copyWith(
-                      color: RoastmateColors.textSecondary,
-                    ),
-                  ),
-                )
-              else
-                for (final recipe in state.userRecipes)
+            else if (state.isEmpty || state.isFilterEmpty)
+              state.isFilterEmpty && state.hasActiveFilters
+                  ? _buildFilterEmpty(context, ref)
+                  : _buildEmpty(context)
+            else ...[
+              if (state.filteredMethods.isNotEmpty) ...[
+                for (final method in state.filteredMethods)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: RoastmateSpacing.sm),
-                    child: UserRecipeCard(
-                      recipe: recipe,
-                      method: recipe.methodId == null
-                          ? null
-                          : state.methodById(recipe.methodId!),
-                      onTap: () =>
-                          context.push('/brewing/user/${recipe.recipeId}'),
+                    padding: const EdgeInsets.only(bottom: RoastmateSpacing.lg),
+                    child: BrewMethodCard(
+                      method: method,
+                      recipe: state.recipeForMethod(method.methodId),
+                      onStartSetup: () =>
+                          _openDetail(context, method.methodId),
                     ),
                   ),
+              ],
+              const SizedBox(height: RoastmateSpacing.sm),
+              if (state.ownership != 'mine') ...[
+                _buildUserRecipesHeader(state),
+                const SizedBox(height: RoastmateSpacing.sm),
+                if (state.userRecipes.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: RoastmateSpacing.sm,
+                    ),
+                    child: Text(
+                      'Belum ada resep buatanmu — ketuk tombol + di pojok '
+                      'kanan bawah untuk menambah.',
+                      style: RoastmateText.bodySm.copyWith(
+                        color: RoastmateColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  for (final recipe in state.filteredUserRecipes)
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(bottom: RoastmateSpacing.sm),
+                      child: UserRecipeCard(
+                        recipe: recipe,
+                        method: recipe.methodId == null
+                            ? null
+                            : state.methodById(recipe.methodId!),
+                        onTap: () =>
+                            context.push('/brewing/user/${recipe.recipeId}'),
+                      ),
+                    ),
+              ],
             ],
             const SizedBox(height: RoastmateSpacing.sm),
             const BrewingTipCard(),
@@ -200,6 +220,41 @@ class BrewCatalogScreen extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// Empty state kombinasi filter tanpa hasil (F11) + tombol reset.
+  Widget _buildFilterEmpty(BuildContext context, WidgetRef ref) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(RoastmateSpacing.xl),
+      decoration: BoxDecoration(
+        color: RoastmateColors.surface,
+        borderRadius: BorderRadius.circular(RoastmateRadius.large),
+        border: Border.all(color: RoastmateColors.borderDefault),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.filter_alt_off_outlined,
+            size: 32,
+            color: RoastmateColors.iconMuted,
+          ),
+          const SizedBox(height: RoastmateSpacing.md),
+          Text(
+            'Tidak ada resep dengan filter ini',
+            style: RoastmateText.bodyLg.copyWith(
+              color: RoastmateColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: RoastmateSpacing.md),
+          OutlinedButton(
+            onPressed: () =>
+                ref.read(brewCatalogProvider.notifier).resetFilters(),
+            child: const Text('Reset filter'),
+          ),
+        ],
+      ),
     );
   }
 

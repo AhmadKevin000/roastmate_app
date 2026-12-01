@@ -13,7 +13,7 @@ final brewingRepositoryProvider = Provider<BrewingRepository>((ref) {
   );
 });
 
-/// State katalog seduh (metode + resep + resep user).
+/// State katalog seduh (metode + resep + resep user + filter F11).
 @immutable
 class BrewCatalogState {
   final bool isLoading;
@@ -24,15 +24,68 @@ class BrewCatalogState {
   final List<BrewRecipe> userRecipes;
   final String? errorMessage;
 
+  /// Filter chip (F11). `ownership`: 'all' | 'mine'.
+  final String ownership;
+
+  /// null = semua species.
+  final String? speciesFilter;
+
+  /// null = semua roast.
+  final String? roastFilter;
+
   const BrewCatalogState({
     this.isLoading = false,
     this.methods = const [],
     this.recipes = const [],
     this.userRecipes = const [],
     this.errorMessage,
+    this.ownership = 'all',
+    this.speciesFilter,
+    this.roastFilter,
   });
 
   bool get isEmpty => methods.isEmpty;
+
+  /// true bila ada filter species/roast/ownership aktif (selain default).
+  bool get hasActiveFilters =>
+      ownership != 'all' || speciesFilter != null || roastFilter != null;
+
+  /// Apakah resep cocok dengan filter species + roast (roast konteks
+  /// "Light/Medium" cocok dengan chip "Medium").
+  static bool matchesRecipe(
+    BrewRecipe recipe,
+    String? species,
+    String? roast,
+  ) {
+    if (species != null && recipe.species != species) return false;
+    if (roast != null) {
+      final contexts = recipe.roastContext.split('/');
+      if (!contexts.any((c) => c.trim() == roast)) return false;
+    }
+    return true;
+  }
+
+  /// Metode KB yang lolos filter — hanya saat ownership "Semua".
+  /// Metode dianggap cocok bila resep default-nya cocok.
+  List<BrewMethod> get filteredMethods {
+    if (ownership == 'mine') return const [];
+    return methods.where((method) {
+      final recipe = recipeForMethod(method.methodId);
+      return recipe != null &&
+          matchesRecipe(recipe, speciesFilter, roastFilter);
+    }).toList();
+  }
+
+  /// Resep user yang lolos filter species + roast.
+  List<BrewRecipe> get filteredUserRecipes {
+    return userRecipes
+        .where((r) => matchesRecipe(r, speciesFilter, roastFilter))
+        .toList();
+  }
+
+  /// true bila semua bagian hasil filter kosong.
+  bool get isFilterEmpty =>
+      filteredMethods.isEmpty && filteredUserRecipes.isEmpty;
 
   BrewMethod? methodById(String methodId) {
     for (final method in methods) {
@@ -50,6 +103,23 @@ class BrewCatalogState {
       if (recipe.methodId == methodId) return recipe;
     }
     return null;
+  }
+
+  BrewCatalogState copyWithFilter({
+    String? ownership,
+    String? speciesFilter,
+    String? roastFilter,
+  }) {
+    return BrewCatalogState(
+      isLoading: isLoading,
+      methods: methods,
+      recipes: recipes,
+      userRecipes: userRecipes,
+      errorMessage: errorMessage,
+      ownership: ownership ?? this.ownership,
+      speciesFilter: speciesFilter,
+      roastFilter: roastFilter,
+    );
   }
 }
 
@@ -105,6 +175,28 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
   Future<void> updateRecipe(BrewRecipe recipe) async {
     await _repository.updateUserRecipe(recipe);
     await load();
+  }
+
+  // ---- Filter chip (F11) — state di provider agar tidak reset saat pindah tab.
+
+  void setOwnership(String ownership) {
+    state = state.copyWithFilter(ownership: ownership);
+  }
+
+  void setSpeciesFilter(String? species) {
+    state = state.copyWithFilter(speciesFilter: species);
+  }
+
+  void setRoastFilter(String? roast) {
+    state = state.copyWithFilter(roastFilter: roast);
+  }
+
+  void resetFilters() {
+    state = state.copyWithFilter(
+      ownership: 'all',
+      speciesFilter: null,
+      roastFilter: null,
+    );
   }
 }
 
