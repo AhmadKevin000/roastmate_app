@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/network/supabase_service.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/widgets/roastmate_app_header.dart';
@@ -18,9 +19,12 @@ import '../widgets/history_header.dart';
 ///
 /// Sumber data: Supabase lewat [AnalysisRepository]. Bila [items] diberikan
 /// (mis. dari test), nilainya dipakai apa adanya dan pencarian dilokalkan.
-/// Bila cloud gagal saat muat awal, fallback ke [mockAnalysisHistory].
+/// Data mock HANYA dipakai saat Supabase tidak terkonfigurasi (dev tanpa
+/// kredensial). Kegagalan nyata (jaringan, RLS, dsb.) tampil sebagai state
+/// error — bukan diam-diam diganti data dummy.
 class AnalysisHistoryScreen extends ConsumerStatefulWidget {
-  /// Daftar item riwayat. Bila null, muat dari cloud (fallback ke mock).
+  /// Daftar item riwayat. Bila null, muat dari cloud (mock hanya saat dev
+  /// tanpa kredensial cloud).
   final List<AnalysisHistoryItem>? items;
 
   const AnalysisHistoryScreen({super.key, this.items});
@@ -51,6 +55,9 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   bool _loading = false;
   bool _searchFailed = false;
 
+  /// Gagal memuat riwayat awal dari cloud (bukan kosong, bukan mock).
+  bool _loadFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -65,15 +72,36 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   }
 
   Future<void> _loadItems() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
       final history = await ref.read(analysisRepositoryProvider).getHistory();
       if (!mounted) return;
       setState(() => _loadedItems = history);
-    } catch (_) {
-      // Cloud belum siap / belum login — pakai mock agar UI tetap tampil.
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _loadedItems = mockAnalysisHistory);
+      // Provider Supabase bisa tidak ter-override (test/env tanpa init) —
+      // perlakukan seperti cloud nonaktif.
+      bool cloudReady;
+      try {
+        cloudReady = ref.read(supabaseServiceProvider).available;
+      } catch (_) {
+        cloudReady = false;
+      }
+      if (!cloudReady) {
+        // Dev tanpa kredensial dart-define — mock agar UI tetap tampil.
+        debugPrint('[History] cloud nonaktif — memakai data mock. error: $e');
+        setState(() => _loadedItems = mockAnalysisHistory);
+        return;
+      }
+      // Kegagalan nyata (jaringan, RLS, dsb.) — jangan ganti dengan dummy.
+      debugPrint('[History] gagal memuat riwayat: $e');
+      setState(() {
+        _loadedItems = const [];
+        _loadFailed = true;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -127,7 +155,11 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
 
   List<AnalysisHistoryItem> get _allItems {
     if (widget.items != null) return widget.items!;
-    return _loadedItems ?? mockAnalysisHistory;
+    final loaded = _loadedItems;
+    if (loaded != null) return loaded;
+    // Belum selesai memuat (atau gagal tanpa cloud) — mock hanya placeholder
+    // dev; state gagal ditangani lewat [_loadFailed] di build.
+    return mockAnalysisHistory;
   }
 
   Map<String, int> get _filterCounts {
@@ -244,8 +276,11 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
                   ),
                   const SizedBox(height: RoastmateSpacing.lg),
                   if (_searchFailed && _query.isNotEmpty)
-                    const HistoryEmptyState(
+                    const HistoryEmptyState(variant: EmptyStateVariant.offline)
+                  else if (_loadFailed)
+                    HistoryEmptyState(
                       variant: EmptyStateVariant.offline,
+                      onRetry: _loadItems,
                     )
                   else if (items.isEmpty)
                     HistoryEmptyState(
