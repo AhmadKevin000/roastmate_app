@@ -27,7 +27,7 @@ void main() {
       (tester) async {
     final item = AnalysisHistoryItem(
       dateLabel: '12 Mar 2025, 10:24 WIB',
-      detail: mockAnalysisHistory.first.detail.copyWith(analysisId: 7),
+      detail: mockAnalysisHistory.first.detail.copyWith(analysisId: 'uuid-7'),
     );
     await tester.pumpWidget(_app([item]));
     await tester.pumpAndSettle();

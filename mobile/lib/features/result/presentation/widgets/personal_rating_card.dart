@@ -18,7 +18,7 @@ class PersonalRatingCard extends ConsumerStatefulWidget {
   final String ratingKey;
 
   /// Id baris `analyses`; null bila belum tersimpan (draft hasil scan).
-  final int? analysisId;
+  final String? analysisId;
 
   /// Nilai awal dari DB (`analyses.personal_rating`); null = belum dinilai.
   final int? initialStars;

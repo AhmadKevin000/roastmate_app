@@ -15,12 +15,14 @@ import 'package:pbl_sem5/features/analysis/data/sources/recommendation_resolver.
 import 'package:pbl_sem5/features/analysis/data/sources/reason_template_source.dart';
 import 'package:pbl_sem5/features/brew/data/repositories/brewing_repository_impl.dart';
 import 'package:pbl_sem5/shared/models/analysis_result.dart';
+import '../helpers/fake_cloud_data_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
   late Database db;
+  late FakeCloudDataClient cloud;
   late RecommendationResolver resolver;
   late AnalysisRepository analysisRepo;
 
@@ -61,7 +63,8 @@ void main() {
 
     final brew = BrewingRepositoryImpl(database: db);
     resolver = RecommendationResolver(brew, ReasonTemplateSource());
-    analysisRepo = AnalysisRepository(db);
+    cloud = FakeCloudDataClient();
+    analysisRepo = AnalysisRepository(cloud);
   });
 
   tearDown(() async {
@@ -104,11 +107,9 @@ void main() {
           createdAt: DateTime(2025, 1, 1),
           recommendation: ref,
         );
-        final recRows = await db.query(
-          'recommendations',
-          where: 'analysis_id = ?',
-          whereArgs: [analysisId],
-        );
+        final recRows = cloud.tables['recommendations']!
+            .where((row) => row['analysis_uuid'] == analysisId)
+            .toList();
         expect(recRows, hasLength(1), reason: '${entry.key}|$roast');
       }
     }

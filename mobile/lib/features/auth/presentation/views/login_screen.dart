@@ -6,12 +6,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../../core/auth/auth_controller.dart';
 import '../../../../../core/theme/roastmate_colors.dart';
 import '../../../../../core/widgets/roastmate_app_header.dart';
-import '../../../sync/data/sync_coordinator.dart';
+import '../../../scan/data/scan_save_service.dart';
 
 /// Layar login (FR-10). Email + sandi via Supabase Auth.
 ///
-/// Login tidak menggate fitur inti — hanya membuka sync riwayat (D-29).
-/// Sync pertama dijalankan best-effort tepat setelah login sukses.
+/// Login tidak menggate fitur inti — auth dipakai RLS Supabase. Antrean
+/// scan offline dicoba ulang setelah login sukses.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -44,7 +44,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .read(authControllerProvider.notifier)
           .signIn(_emailController.text.trim(), _passwordController.text);
       if (!mounted) return;
-      await _syncBestEffort();
+      // Setelah login, coba kirim antrean scan offline (best-effort).
+      try {
+        final service = await ref.read(scanSaveServiceProvider.future);
+        await service.retryPending();
+      } catch (_) {
+        // Retry berikutnya saat app dibuka / tombol Profil.
+      }
       if (!mounted) return;
       // Masuk ke Beranda (di dalam MainShell), bukan Profil: Profil berada di
       // luar ShellRoute dan tidak punya tombol kembali saat stack kosong.
@@ -65,10 +71,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) setState(() => _submitting = false);
     }
   }
-
-  /// Sync pertama setelah login — best-effort: gagal tidak memblokir.
-  Future<void> _syncBestEffort() =>
-      ref.read(syncCoordinatorProvider).syncNow(force: true);
 
   @override
   Widget build(BuildContext context) {

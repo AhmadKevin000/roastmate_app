@@ -33,7 +33,7 @@ class _ThrowingSummarySource implements AnalysisSummarySource {
 }
 
 Map<String, Object?> _row({
-  int id = 1,
+  String uuid = 'uuid-1',
   String? name = 'Gayo Natural Anaerob',
   String createdAt = '2026-03-12T10:24:00',
   String? species = SpeciesLabels.arabica,
@@ -42,7 +42,7 @@ Map<String, Object?> _row({
   String? imagePath,
 }) {
   return <String, Object?>{
-    'id': id,
+    'uuid': uuid,
     'name': name,
     'created_at': createdAt,
     'species': species,
@@ -73,7 +73,7 @@ void main() {
       expect(summary.recentAnalyses, hasLength(1));
 
       final item = summary.recentAnalyses.single;
-      expect(item.id, 1);
+      expect(item.id, 'uuid-1');
       expect(item.name, 'Gayo Natural Anaerob');
       expect(item.createdAt, DateTime(2026, 3, 12, 10, 24));
       expect(item.species, SpeciesLabels.arabica);
@@ -91,8 +91,8 @@ void main() {
           averageScore: 80,
           speciesCounts: const <String, int>{SpeciesLabels.arabica: 2},
           recentRows: [
-            _row(id: 1, imagePath: url),
-            _row(id: 2),
+            _row(uuid: 'uuid-1', imagePath: url),
+            _row(uuid: 'uuid-2'),
           ],
         ),
       );

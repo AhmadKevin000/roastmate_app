@@ -1,12 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../../../core/database/app_database.dart';
-import '../../../../core/network/cloudinary_service.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
@@ -16,8 +14,10 @@ import '../../../analysis/data/sources/analysis_repository.dart';
 import '../../../analysis/data/sources/reason_template_source.dart';
 import '../../../analysis/data/sources/recommendation_resolver.dart';
 import '../../../analysis/domain/batch_result_builder.dart';
-import '../../../brew/data/repositories/brewing_repository_impl.dart';
-import '../../../sync/data/sync_coordinator.dart';
+import '../../../brew/presentation/viewmodels/brew_view_model.dart';
+import '../../data/scan_queue.dart';
+import '../../data/scan_save_service.dart';
+import '../../data/scan_upload_service.dart';
 import '../viewmodels/scan_setup_view_model.dart';
 import '../viewmodels/scan_view_model.dart';
 import '../widgets/analyzing_overlay.dart';
@@ -350,10 +350,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     );
   }
 
-  /// Menjalankan alur shutter: ambil foto → **inference ML on-device**
-  /// (deteksi + klasifikasi, di isolate) → simpan ke SQLite **dulu**
-  /// (offline-first, AC-02) → upload foto ke Cloudinary best-effort → buka
-  /// Detail Inspeksi.
+  /// Alur shutter: foto → inference on-device → upload Cloudinary →
+  /// RPC `save_analysis` → Detail Inspeksi. RPC gagal masuk antrean offline.
   Future<void> _analyzeAndOpenResult() async {
     final cameraVM = ref.read(cameraViewModelProvider.notifier);
     final image = await cameraVM.takePicture();
@@ -402,66 +400,70 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     }
     if (!mounted) return;
 
-    // 2) DB dulu: analyses + analysis_defects + recommendations satu
-    //    transaksi (AC-01/AC-03). Gagal (mis. device rusak) → snackbar,
-    //    layar hasil tetap terbuka dari data in-memory (AC-04).
-    String batchLabel = '';
-    int? analysisId;
-    final result = buildResultFromBatch(summary, displayName, batchLabel);
+    final repository = ref.read(analysisRepositoryProvider);
+    final queue = await ref.read(scanQueueProvider.future);
+    final saveService = ScanSaveService(
+      repository,
+      queue,
+      ref.read(scanUploadServiceProvider),
+    );
+
+    var batchLabel = '';
     try {
-      final db = await AppDatabase.instance.database;
-      final analysisRepo = AnalysisRepository(db);
-      batchLabel = await analysisRepo.nextBatchLabel();
-      final recommendation = await RecommendationResolver(
-        BrewingRepositoryImpl(database: db),
+      batchLabel = await repository.nextBatchLabel();
+    } catch (e) {
+      debugPrint('[Scan] Label batch fallback: $e');
+    }
+
+    RecommendationRef? recommendation;
+    try {
+      recommendation = await RecommendationResolver(
+        ref.read(brewingRepositoryProvider),
         const ReasonTemplateSource(),
       ).resolve(species: summary.species, roast: summary.roast);
-      analysisId = await analysisRepo.insertResult(
-        buildResultFromBatch(summary, displayName, batchLabel),
-        createdAt: DateTime.now(),
-        imagePath: image.path,
-        recommendation: recommendation,
-      );
-      // Data sudah aman di SQLite — sinkronisasi menyusul (foto terpisah).
-      ref.read(syncCoordinatorProvider).scheduleSync();
     } catch (e) {
-      debugPrint('[Scan] Gagal menyimpan analisis ke SQLite: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(content: Text('Gagal menyimpan ke riwayat')),
-          );
-      }
+      debugPrint('[Scan] Rekomendasi dilewati: $e');
     }
-    if (!mounted) return;
+    final result = buildResultFromBatch(summary, displayName, batchLabel);
 
-    // 3) Upload Cloudinary paralel dengan jeda minimal overlay.
+    // 2) Upload dulu supaya `image_path` sudah URL saat baris dibuat.
     final minimumDelay = Future<void>.delayed(const Duration(seconds: 1));
-    final uploadUrl = await ref
-        .read(cloudinaryServiceProvider)
-        .uploadImage(File(image.path));
+    final uploadUrl = await ref.read(scanUploadServiceProvider).upload(image.path);
     await minimumDelay;
     if (!mounted) return;
 
-    // 4) Upload sukses → perbarui `image_path` ke URL Cloudinary.
-    //    Gagal/offline → `image_path` tetap path lokal (tanpa error UI).
-    if (uploadUrl != null && analysisId != null) {
-      try {
-        final db = await AppDatabase.instance.database;
-        await AnalysisRepository(db).updateImagePath(analysisId, uploadUrl);
-      } catch (e) {
-        debugPrint('[Scan] Gagal memperbarui image_path: $e');
-      }
+    final uuid = const Uuid().v4();
+    final payload = repository.buildSavePayload(
+      result,
+      createdAt: DateTime.now(),
+      imagePath: uploadUrl,
+      recommendation: recommendation,
+      uuid: uuid,
+    );
+
+    // 3) Simpan cloud. Gagal → antrean + snackbar, hasil tetap tampil (AC-04).
+    final savedId = await saveService.save(
+      QueuedScan(
+        uuid: uuid,
+        payload: payload,
+        localImagePath: image.path,
+      ),
+    );
+    if (savedId == null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Analisis akan dikirim saat koneksi kembali.'),
+          ),
+        );
     }
+    if (!mounted) return;
 
     setState(() => _isAnalyzing = false);
-    // pushReplacement agar layar kamera keluar dari stack (kamera dilepas).
-    // `analysisId` null (DB gagal) → segmen `draft` (fallback extra, Plan 3);
-    // detail fallback memakai path lokal foto capture (imagePath).
     context.pushReplacement(
-      '/result/${analysisId ?? 'draft'}',
-      extra: result.copyWith(imagePath: image.path, analysisId: analysisId),
+      '/result/${savedId ?? 'draft'}',
+      extra: result.copyWith(imagePath: image.path, analysisId: savedId),
     );
   }
 

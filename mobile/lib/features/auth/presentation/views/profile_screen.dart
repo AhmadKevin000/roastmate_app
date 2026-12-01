@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../../core/auth/auth_controller.dart';
 import '../../../../../core/theme/roastmate_colors.dart';
 import '../../../../../core/widgets/roastmate_app_header.dart';
-import '../../../sync/data/sync_coordinator.dart';
+import '../../../scan/data/scan_save_service.dart';
 
 /// Layar profil (FR-10): status login, sinkronisasi manual, logout.
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -19,23 +19,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _syncing = false;
   String? _syncMessage;
 
-  Future<void> _syncNow() async {
+  Future<void> _retryQueue() async {
     setState(() {
       _syncing = true;
       _syncMessage = null;
     });
     try {
-      final result = await ref
-          .read(syncCoordinatorProvider)
-          .syncNow(force: true);
+      final service = await ref.read(scanSaveServiceProvider.future);
+      final sent = await service.retryPending();
       if (!mounted) return;
       setState(
-        () => _syncMessage = result?.label ??
-            'Tidak ada akun aktif atau Supabase belum dikonfigurasi.',
+        () => _syncMessage = sent == 0
+            ? 'Tidak ada antrean yang perlu dikirim.'
+            : '$sent analisis berhasil dikirim ulang.',
       );
     } catch (_) {
       if (mounted) {
-        setState(() => _syncMessage = 'Sinkron gagal. Periksa koneksi internet.');
+        setState(
+          () => _syncMessage = 'Gagal mengirim ulang. Periksa koneksi internet.',
+        );
       }
     } finally {
       if (mounted) setState(() => _syncing = false);
@@ -119,7 +121,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _syncing ? null : _syncNow,
+              onPressed: _syncing ? null : _retryQueue,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
                 backgroundColor: RoastmateColors.primary,
@@ -132,7 +134,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.sync),
-              label: const Text('Sinkron sekarang'),
+              label: const Text('Kirim ulang antrean'),
             ),
             if (_syncMessage != null) ...[
               const SizedBox(height: 12),

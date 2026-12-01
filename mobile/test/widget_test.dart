@@ -59,6 +59,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          homeRepositoryProvider.overrideWithValue(
+            HomeRepository(_EmptySummarySource()),
+          ),
           authControllerProvider.overrideWith(_LoggedOutAuthController.new),
         ],
         child: const RoastmateApp(),
