@@ -8,6 +8,7 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../domain/entities/brew_recipe.dart';
 import '../viewmodels/brew_view_model.dart';
+import 'species_badge.dart';
 
 /// Kartu resep buatan user di seksi "Resep Kamu".
 ///
@@ -104,11 +105,7 @@ class UserRecipeCard extends ConsumerWidget {
                     RoastmateColors.espressoSoft,
                     RoastmateColors.primary,
                   ),
-                  _chip(
-                    recipe.species,
-                    RoastmateColors.statusInfoContainer,
-                    RoastmateColors.statusInfo,
-                  ),
+                  SpeciesBadge(species: recipe.species),
                   _chip(
                     recipe.roastContext,
                     RoastmateColors.surfaceContainer,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/brewing_repository_impl.dart';
 import '../../domain/entities/brew_recipe.dart';
+import '../../domain/entities/coffee_species_preset.dart';
 import '../../domain/repositories/brewing_repository.dart';
 import '../../../sync/data/sync_coordinator.dart';
 
@@ -11,7 +12,7 @@ final brewingRepositoryProvider = Provider<BrewingRepository>((ref) {
   return BrewingRepositoryImpl();
 });
 
-/// State katalog seduh (metode + resep + resep user).
+/// State katalog seduh (metode + resep + resep user + query pencarian).
 @immutable
 class BrewCatalogState {
   final bool isLoading;
@@ -22,21 +23,65 @@ class BrewCatalogState {
   final List<BrewRecipe> userRecipes;
   final String? errorMessage;
 
+  /// Kata kunci pencarian real-time (case-insensitive) di halaman Resep.
+  final String searchQuery;
+
   const BrewCatalogState({
     this.isLoading = false,
     this.methods = const [],
     this.recipes = const [],
     this.userRecipes = const [],
     this.errorMessage,
+    this.searchQuery = '',
   });
 
-  bool get isEmpty => methods.isEmpty;
+  BrewCatalogState copyWith({
+    bool? isLoading,
+    List<BrewMethod>? methods,
+    List<BrewRecipe>? recipes,
+    List<BrewRecipe>? userRecipes,
+    String? errorMessage,
+    bool clearError = false,
+    String? searchQuery,
+  }) {
+    return BrewCatalogState(
+      isLoading: isLoading ?? this.isLoading,
+      methods: methods ?? this.methods,
+      recipes: recipes ?? this.recipes,
+      userRecipes: userRecipes ?? this.userRecipes,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      searchQuery: searchQuery ?? this.searchQuery,
+    );
+  }
+
+  bool get isEmpty => methods.isEmpty && userRecipes.isEmpty;
+
+  String get normalizedQuery => searchQuery.trim().toLowerCase();
+
+  bool get hasSearchQuery => normalizedQuery.isNotEmpty;
 
   BrewMethod? methodById(String methodId) {
     for (final method in methods) {
       if (method.methodId == methodId) return method;
     }
     return null;
+  }
+
+  /// Seluruh resep bawaan yang terkait dengan [methodId].
+  List<BrewRecipe> recipesForMethod(String methodId) {
+    return recipes.where((r) => r.methodId == methodId).toList();
+  }
+
+  /// Daftar unik varietas/spesies yang tersedia pada resep bawaan [methodId].
+  List<String> speciesForMethod(String methodId) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final r in recipesForMethod(methodId)) {
+      if (seen.add(r.species)) {
+        result.add(r.species);
+      }
+    }
+    return result;
   }
 
   /// Resep untuk sebuah metode; utamakan resep umum (`isDefault`).
@@ -48,6 +93,105 @@ class BrewCatalogState {
       if (recipe.methodId == methodId) return recipe;
     }
     return null;
+  }
+
+  /// Resep yang ditampilkan pada kartu metode: saat mencari, utamakan
+  /// varian resep yang cocok dengan [searchQuery] (mis. `Liberika`).
+  BrewRecipe? displayedRecipeForMethod(String methodId) {
+    if (!hasSearchQuery) return recipeForMethod(methodId);
+    final methodRecipes = recipesForMethod(methodId);
+    final q = normalizedQuery;
+
+    final matched = <BrewRecipe>[
+      for (final recipe in methodRecipes)
+        if (_recipeMatchesQuery(recipe, null, q)) recipe,
+    ];
+
+    if (matched.isNotEmpty) {
+      for (final r in matched) {
+        if (r.isDefault) return r;
+      }
+      return matched.first;
+    }
+    return recipeForMethod(methodId);
+  }
+
+  /// Daftar metode bawaan yang lolos kata kunci pencarian.
+  List<BrewMethod> get filteredMethods {
+    if (!hasSearchQuery) return methods;
+    final q = normalizedQuery;
+    return [
+      for (final method in methods)
+        if (_methodMatchesQuery(method, q)) method,
+    ];
+  }
+
+  /// Daftar resep kustom user yang lolos kata kunci pencarian.
+  List<BrewRecipe> get filteredUserRecipes {
+    if (!hasSearchQuery) return userRecipes;
+    final q = normalizedQuery;
+    return [
+      for (final recipe in userRecipes)
+        if (_recipeMatchesQuery(
+          recipe,
+          recipe.methodId == null ? null : methodById(recipe.methodId!),
+          q,
+        ))
+          recipe,
+    ];
+  }
+
+  bool get isSearchEmpty =>
+      hasSearchQuery && filteredMethods.isEmpty && filteredUserRecipes.isEmpty;
+
+  bool _methodMatchesQuery(BrewMethod method, String q) {
+    if (_containsQuery(method.methodName, q) ||
+        _containsQuery(method.subtitle, q) ||
+        _containsQuery(method.description, q) ||
+        _containsQuery(method.methodType, q)) {
+      return true;
+    }
+    for (final recipe in recipesForMethod(method.methodId)) {
+      if (_recipeMatchesQuery(recipe, method, q)) return true;
+    }
+    return false;
+  }
+
+  bool _recipeMatchesQuery(BrewRecipe recipe, BrewMethod? method, String q) {
+    if (_containsQuery(recipe.name, q) ||
+        _containsQuery(recipe.methodName, q) ||
+        _containsQuery(method?.methodName, q) ||
+        _containsQuery(method?.subtitle, q) ||
+        _containsQuery(method?.description, q) ||
+        _containsQuery(recipe.species, q) ||
+        _containsQuery(recipe.roastContext, q) ||
+        _containsQuery(recipe.qualityProfile, q) ||
+        _containsQuery(recipe.grindSize, q) ||
+        _containsQuery(recipe.flavorProfile, q) ||
+        _containsQuery(recipe.notes, q)) {
+      return true;
+    }
+
+    final option = speciesOptionOf(recipe.species);
+    if (_containsQuery(option.formLabel, q) ||
+        _containsQuery(option.badgeLabel, q) ||
+        option.searchAliases.any((alias) => alias.contains(q) || q.contains(alias) && q.length >= 4)) {
+      return true;
+    }
+
+    for (final step in recipe.steps) {
+      if (_containsQuery(step.title, q) ||
+          _containsQuery(step.description, q) ||
+          _containsQuery(step.callout, q)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _containsQuery(String? field, String q) {
+    if (field == null || field.isEmpty) return false;
+    return field.toLowerCase().contains(q);
   }
 }
 
@@ -65,7 +209,8 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
   }
 
   Future<void> load() async {
-    state = const BrewCatalogState(isLoading: true);
+    final currentQuery = state.searchQuery;
+    state = state.copyWith(isLoading: true, clearError: true);
     try {
       final methods = await _repository.getMethods();
       final List<BrewRecipe> allRecipes = [];
@@ -80,13 +225,27 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
         methods: methods,
         recipes: allRecipes,
         userRecipes: userRecipes,
+        searchQuery: currentQuery,
       );
     } catch (e) {
       state = BrewCatalogState(
         isLoading: false,
         errorMessage: 'Gagal memuat katalog seduh: $e',
+        searchQuery: currentQuery,
       );
     }
+  }
+
+  /// Memperbarui kata kunci pencarian real-time di halaman Resep.
+  void setSearchQuery(String query) {
+    if (state.searchQuery == query) return;
+    state = state.copyWith(searchQuery: query);
+  }
+
+  /// Menghapus kata kunci pencarian aktif.
+  void clearSearchQuery() {
+    if (state.searchQuery.isEmpty) return;
+    state = state.copyWith(searchQuery: '');
   }
 
   /// Menyimpan resep user baru, lalu memuat ulang katalog.
@@ -128,7 +287,7 @@ final brewMethodByIdProvider = Provider.family<BrewMethod?, String>((ref, id) {
 /// Resep berdasarkan id metode (untuk Detail Resep).
 final brewRecipeForMethodProvider =
     Provider.family<BrewRecipe?, String>((ref, id) {
-  return ref.watch(brewCatalogProvider).recipeForMethod(id);
+  return ref.watch(brewCatalogProvider).displayedRecipeForMethod(id);
 });
 
 /// Resep user berdasarkan id (untuk Detail Resep Kamu) — baca DB langsung

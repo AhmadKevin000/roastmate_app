@@ -6,17 +6,22 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../domain/entities/brew_recipe.dart';
 import 'brew_metric_tile.dart';
+import 'species_badge.dart';
 
 /// Kartu metode pada Katalog Seduh (layar "Resep Seduh").
 class BrewMethodCard extends StatelessWidget {
   final BrewMethod method;
   final BrewRecipe? recipe;
+  final List<String> supportedSpecies;
+  final bool highlightActiveSpecies;
   final VoidCallback onStartSetup;
 
   const BrewMethodCard({
     super.key,
     required this.method,
     required this.recipe,
+    this.supportedSpecies = const [],
+    this.highlightActiveSpecies = false,
     required this.onStartSetup,
   });
 
@@ -79,7 +84,45 @@ class BrewMethodCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: RoastmateSpacing.lg),
+          const SizedBox(height: RoastmateSpacing.md),
+          if (supportedSpecies.isNotEmpty || recipe != null) ...[
+            Wrap(
+              spacing: RoastmateSpacing.xs,
+              runSpacing: RoastmateSpacing.xs,
+              children: [
+                if (supportedSpecies.isNotEmpty)
+                  for (final species in supportedSpecies)
+                    SpeciesBadge(
+                      species: species,
+                      highlighted:
+                          highlightActiveSpecies && recipe?.species == species,
+                    )
+                else if (recipe != null)
+                  SpeciesBadge(
+                    species: recipe!.species,
+                    highlighted: highlightActiveSpecies,
+                  ),
+                if (recipe != null && recipe!.roastContext.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: RoastmateSpacing.sm,
+                      vertical: RoastmateSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: RoastmateColors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(RoastmateRadius.full),
+                    ),
+                    child: Text(
+                      recipe!.roastContext,
+                      style: RoastmateText.labelSm.copyWith(
+                        color: RoastmateColors.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: RoastmateSpacing.md),
+          ],
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(RoastmateSpacing.md),

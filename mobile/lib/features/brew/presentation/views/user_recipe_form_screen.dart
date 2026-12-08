@@ -9,6 +9,7 @@ import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
 import '../../../../shared/utils/brew_label_helpers.dart';
 import '../../domain/entities/brew_recipe.dart';
+import '../../domain/entities/coffee_species_preset.dart';
 import '../viewmodels/brew_view_model.dart';
 
 /// Form tambah/edit resep seduh buatan user.
@@ -39,7 +40,6 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
   /// Sentinel dropdown untuk metode di luar KB (v6).
   static const String _otherMethod = 'OTHER';
 
-  static const _speciesOptions = ['Arabica', 'Robusta', 'Liberika', 'Mixed'];
   static const _roastOptions = [
     'Green',
     'Light',
@@ -73,6 +73,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
   late String _roastContext;
   late String _profile;
   String? _grind;
+  String _selectedLiberikaTemplateId = kLiberikaBrewTemplates.first.id;
   bool _submitting = false;
 
   /// Draft langkah seduh (v6) — tiap baris punya controller sendiri.
@@ -331,12 +332,14 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
 
   DropdownButtonFormField<String> _dropdown(
     String label, {
+    Key? fieldKey,
     required String initialValue,
     required List<String> items,
     required ValueChanged<String?> onSelected,
     required String requiredMessage,
   }) {
     return DropdownButtonFormField<String>(
+      key: fieldKey,
       initialValue: initialValue,
       items: [
         for (final item in items)
@@ -346,6 +349,222 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
       validator: (v) => v == null ? requiredMessage : null,
       isExpanded: true,
       decoration: _decoration(label),
+    );
+  }
+
+  void _applyLiberikaTemplate(
+    LiberikaBrewTemplate template,
+    List<BrewMethod> methods,
+  ) {
+    setState(() {
+      _selectedLiberikaTemplateId = template.id;
+      if (methods.any((m) => m.methodId == template.methodId)) {
+        _methodId = template.methodId;
+      }
+      _roastContext = template.roastContext;
+      _profile = template.qualityProfile;
+      _grind = template.grindSize;
+
+      _doseController.text = template.doseG == template.doseG.roundToDouble()
+          ? template.doseG.toStringAsFixed(0)
+          : template.doseG.toStringAsFixed(1);
+      _waterController.text = template.waterVolumeMl.toString();
+      _tempController.text = template.temperatureC.toString();
+      _timeController.text = template.brewingTimeS.toString();
+      if (_notesController.text.trim().isEmpty) {
+        _notesController.text = template.notes;
+      }
+      if (!_isEditMode && _nameController.text.trim().isEmpty) {
+        _nameController.text = template.suggestedRecipeName;
+      }
+    });
+
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Templat Liberika (${template.title}) diterapkan ke form.',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    }
+  }
+
+  Widget _buildSpeciesSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Varietas / Jenis Kopi',
+          style: RoastmateText.labelLg.copyWith(
+            color: RoastmateColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: RoastmateSpacing.sm),
+        Wrap(
+          spacing: RoastmateSpacing.sm,
+          runSpacing: RoastmateSpacing.sm,
+          children: [
+            for (final option in kCoffeeSpeciesOptions)
+              _buildSpeciesChoiceChip(option),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpeciesChoiceChip(CoffeeSpeciesOption option) {
+    final isSelected = _species == option.value;
+    final style = speciesBadgeStyle(option.value);
+
+    return ChoiceChip(
+      key: ValueKey('species_chip_${option.value}'),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (style.icon != null) ...[
+            Icon(
+              style.icon,
+              size: 15,
+              color: isSelected
+                  ? RoastmateColors.surface
+                  : style.foreground,
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(option.formLabel),
+        ],
+      ),
+      selected: isSelected,
+      showCheckmark: false,
+      onSelected: (_) => setState(() => _species = option.value),
+      selectedColor: option.value == 'Liberika'
+          ? RoastmateColors.tertiary
+          : RoastmateColors.primary,
+      backgroundColor: RoastmateColors.surfaceContainer,
+      side: BorderSide(
+        color: isSelected
+            ? (option.value == 'Liberika'
+                ? RoastmateColors.tertiary
+                : RoastmateColors.primary)
+            : RoastmateColors.borderDefault,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(RoastmateRadius.full),
+      ),
+      labelStyle: RoastmateText.labelMd.copyWith(
+        color: isSelected ? RoastmateColors.surface : RoastmateColors.textPrimary,
+      ),
+    );
+  }
+
+  Widget _buildLiberikaRecommendationPanel(List<BrewMethod> methods) {
+    final selectedTemplate = kLiberikaBrewTemplates.firstWhere(
+      (t) => t.id == _selectedLiberikaTemplateId,
+      orElse: () => kLiberikaBrewTemplates.first,
+    );
+
+    return Container(
+      key: const ValueKey('liberika_preset_panel'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(RoastmateSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE1E8D8).withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(RoastmateRadius.medium),
+        border: Border.all(
+          color: RoastmateColors.tertiary.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.eco_outlined,
+                size: 18,
+                color: RoastmateColors.tertiary,
+              ),
+              const SizedBox(width: RoastmateSpacing.xs),
+              Expanded(
+                child: Text(
+                  'Templat Parameter Seduh Liberika',
+                  style: RoastmateText.titleSm.copyWith(
+                    color: RoastmateColors.tertiary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: RoastmateSpacing.xs),
+          Text(
+            'Biji Liberika berkarakter body tebal dengan aroma buah tropis '
+            '(nangka) dan woody. Pilih rekomendasi di bawah untuk mengisi '
+            'parameter seduh awal:',
+            style: RoastmateText.bodySm.copyWith(
+              color: RoastmateColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: RoastmateSpacing.sm),
+          Wrap(
+            spacing: RoastmateSpacing.xs,
+            runSpacing: RoastmateSpacing.xs,
+            children: [
+              for (final template in kLiberikaBrewTemplates)
+                ChoiceChip(
+                  key: ValueKey('liberika_template_${template.id}'),
+                  label: Text(template.title),
+                  selected: template.id == selectedTemplate.id,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(
+                    () => _selectedLiberikaTemplateId = template.id,
+                  ),
+                  selectedColor: RoastmateColors.tertiary,
+                  backgroundColor: RoastmateColors.surface,
+                  side: BorderSide(
+                    color: template.id == selectedTemplate.id
+                        ? RoastmateColors.tertiary
+                        : RoastmateColors.borderDefault,
+                  ),
+                  labelStyle: RoastmateText.labelSm.copyWith(
+                    color: template.id == selectedTemplate.id
+                        ? RoastmateColors.surface
+                        : RoastmateColors.textPrimary,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: RoastmateSpacing.sm),
+          Text(
+            selectedTemplate.subtitle,
+            style: RoastmateText.labelSm.copyWith(
+              color: RoastmateColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: RoastmateSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const ValueKey('apply_liberika_template_btn'),
+              onPressed: () => _applyLiberikaTemplate(selectedTemplate, methods),
+              icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
+              label: const Text('Terapkan Parameter Rekomendasi'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: RoastmateColors.tertiary,
+                backgroundColor: RoastmateColors.surface,
+                side: const BorderSide(color: RoastmateColors.tertiary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(RoastmateRadius.small),
+                ),
+                minimumSize: const Size(0, 40),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -478,24 +697,15 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
   Widget build(BuildContext context) {
     final methods = ref.watch(brewCatalogProvider).methods;
 
-    // Tentukan initialValue dropdown metode untuk mode edit.
-    // Bila method id dari resep ada di KB → pakai itu; bila null (OTHER) →
-    // 'OTHER'; bila tidak ditemukan di list (KB update) → fallback M001.
-    String dropdownInitialValue;
-    if (_isEditMode) {
-      final rid = widget.initialRecipe!.methodId;
-      if (rid == null) {
-        dropdownInitialValue = _otherMethod;
-      } else if (methods.any((m) => m.methodId == rid)) {
-        dropdownInitialValue = rid;
-      } else {
-        dropdownInitialValue =
-            methods.isNotEmpty ? methods.first.methodId : 'M001';
-      }
+    // Tentukan nilai dropdown metode saat ini (mengikuti `_methodId` aktif
+    // agar pembaruan programatik seperti templat Liberika langsung terlihat).
+    final String dropdownValue;
+    if (_methodId == _otherMethod) {
+      dropdownValue = _otherMethod;
+    } else if (methods.any((m) => m.methodId == _methodId)) {
+      dropdownValue = _methodId;
     } else {
-      dropdownInitialValue = methods.any((m) => m.methodId == 'M001')
-          ? 'M001'
-          : (methods.isNotEmpty ? methods.first.methodId : 'M001');
+      dropdownValue = methods.isNotEmpty ? methods.first.methodId : 'M001';
     }
 
     return Scaffold(
@@ -549,7 +759,8 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
                     const SizedBox(height: RoastmateSpacing.md),
                     if (methods.isNotEmpty)
                       DropdownButtonFormField<String>(
-                        initialValue: dropdownInitialValue,
+                        key: ValueKey('method_dropdown_$dropdownValue'),
+                        initialValue: dropdownValue,
                         items: [
                           for (final m in methods)
                             DropdownMenuItem(
@@ -588,16 +799,15 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
                       ),
                     ],
                     const SizedBox(height: RoastmateSpacing.md),
-                    _dropdown(
-                      'Species',
-                      initialValue: _species,
-                      items: _speciesOptions,
-                      onSelected: (v) => _species = v ?? _species,
-                      requiredMessage: 'Species wajib dipilih',
-                    ),
+                    _buildSpeciesSelector(),
+                    if (_species == 'Liberika') ...[
+                      const SizedBox(height: RoastmateSpacing.md),
+                      _buildLiberikaRecommendationPanel(methods),
+                    ],
                     const SizedBox(height: RoastmateSpacing.md),
                     _dropdown(
                       'Roast context',
+                      fieldKey: ValueKey('roast_dropdown_$_roastContext'),
                       initialValue: _roastContext,
                       items: _roastOptions,
                       onSelected: (v) => _roastContext = v ?? _roastContext,
@@ -606,6 +816,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
                     const SizedBox(height: RoastmateSpacing.md),
                     _dropdown(
                       'Quality profile',
+                      fieldKey: ValueKey('profile_dropdown_$_profile'),
                       initialValue: _profile,
                       items: _profileOptions,
                       onSelected: (v) => _profile = v ?? _profile,
@@ -648,6 +859,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
                     _ratioPreview(),
                     const SizedBox(height: RoastmateSpacing.md),
                     DropdownButtonFormField<String>(
+                      key: ValueKey('grind_dropdown_$_grind'),
                       initialValue: _grind,
                       items: [
                         const DropdownMenuItem<String>(

@@ -6,6 +6,7 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../domain/entities/brew_recipe.dart';
 import 'brew_metric_tile.dart';
+import 'species_badge.dart';
 
 /// Hero ringkasan resep pada Detail Resep.
 class RecipeSummaryCard extends StatelessWidget {
@@ -57,7 +58,9 @@ class RecipeSummaryCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      recipe.flavorProfile,
+                      recipe.flavorProfile.isNotEmpty
+                          ? recipe.flavorProfile
+                          : '${recipe.species} · ${recipe.roastContext}',
                       style: RoastmateText.bodySm.copyWith(
                         color: RoastmateColors.textSecondary,
                       ),
@@ -83,7 +86,31 @@ class RecipeSummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: RoastmateSpacing.lg),
+          const SizedBox(height: RoastmateSpacing.sm),
+          Wrap(
+            spacing: RoastmateSpacing.xs,
+            runSpacing: RoastmateSpacing.xs,
+            children: [
+              SpeciesBadge(species: recipe.species, highlighted: true),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: RoastmateSpacing.sm,
+                  vertical: RoastmateSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: RoastmateColors.surfaceContainer,
+                  borderRadius: BorderRadius.circular(RoastmateRadius.full),
+                ),
+                child: Text(
+                  'Sangrai: ${recipe.roastContext}',
+                  style: RoastmateText.labelSm.copyWith(
+                    color: RoastmateColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: RoastmateSpacing.md),
           Row(
             children: [
               Expanded(

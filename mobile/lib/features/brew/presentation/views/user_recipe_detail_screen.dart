@@ -12,6 +12,7 @@ import '../viewmodels/brew_view_model.dart';
 import '../widgets/brew_metric_tile.dart';
 import '../widgets/brewing_step_list.dart';
 import '../widgets/recipe_video_card.dart';
+import '../widgets/species_badge.dart';
 import '../widgets/tasting_notes_card.dart';
 
 /// Layar "Detail Resep Kamu" — resep buatan user (v6).
@@ -90,11 +91,7 @@ class UserRecipeDetailScreen extends ConsumerWidget {
         RoastmateColors.espressoSoft,
         RoastmateColors.primary,
       ),
-      _chip(
-        recipe.species,
-        RoastmateColors.statusInfoContainer,
-        RoastmateColors.statusInfo,
-      ),
+      SpeciesBadge(species: recipe.species, highlighted: true),
       _chip(
         recipe.roastContext,
         RoastmateColors.surfaceContainer,
