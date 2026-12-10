@@ -33,6 +33,6 @@ class TooFewBeansException implements Exception {
 
   @override
   String toString() =>
-      'Hanya $count biji terdeteksi. Minimal $kMinBeansForAnalysis biji per '
-      'foto.';
+      'Sample terlalu sedikit. Cobalah memotret lebih '
+      'banyak biji kopi dalam satu foto.';
 }

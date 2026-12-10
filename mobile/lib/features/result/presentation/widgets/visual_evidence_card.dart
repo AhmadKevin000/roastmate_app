@@ -8,7 +8,6 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/widgets/analysis_image.dart';
 import '../../../../shared/models/analysis_result.dart';
-import 'bean_overlay_painter.dart';
 import 'photo_unavailable_state.dart';
 
 class VisualEvidenceCard extends StatefulWidget {
@@ -17,11 +16,7 @@ class VisualEvidenceCard extends StatefulWidget {
   /// Foto analisis (`analyses.image_path`) — URL Cloudinary atau path lokal.
   final String? imagePath;
 
-  const VisualEvidenceCard({
-    super.key,
-    required this.result,
-    this.imagePath,
-  });
+  const VisualEvidenceCard({super.key, required this.result, this.imagePath});
 
   @override
   State<VisualEvidenceCard> createState() => _VisualEvidenceCardState();
@@ -69,17 +64,14 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
         ? NetworkImage(path)
         : FileImage(File(path));
     final stream = provider.resolve(createLocalImageConfiguration(context));
-    final listener = ImageStreamListener(
-      (info, _) {
-        if (!mounted) return;
-        final size = Size(
-          info.image.width.toDouble(),
-          info.image.height.toDouble(),
-        );
-        if (_imageSize != size) setState(() => _imageSize = size);
-      },
-      onError: (_, _) => _markImageFailed(),
-    );
+    final listener = ImageStreamListener((info, _) {
+      if (!mounted) return;
+      final size = Size(
+        info.image.width.toDouble(),
+        info.image.height.toDouble(),
+      );
+      if (_imageSize != size) setState(() => _imageSize = size);
+    }, onError: (_, _) => _markImageFailed());
     stream.addListener(listener);
     _stream = stream;
     _listener = listener;
@@ -168,33 +160,27 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
                     )
                   else
                     _buildImage(path),
-                  if (hasImage &&
-                      _imageSize != null &&
-                      widget.result.detections.isNotEmpty)
-                    CustomPaint(
-                      painter: BeanOverlayPainter(
-                        widget.result.detections,
-                        imageSize: _imageSize,
-                      ),
-                    ),
                   if (hasImage && _imageSize != null)
                     Positioned(
                       bottom: 8,
                       right: 8,
                       child: InkWell(
                         onTap: () => _showFullScreenImage(path),
-                        borderRadius:
-                            BorderRadius.circular(RoastmateRadius.full),
+                        borderRadius: BorderRadius.circular(
+                          RoastmateRadius.full,
+                        ),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: RoastmateColors.surfaceInverse
-                                .withValues(alpha: 0.8),
-                            borderRadius:
-                                BorderRadius.circular(RoastmateRadius.full),
+                            color: RoastmateColors.surfaceInverse.withValues(
+                              alpha: 0.8,
+                            ),
+                            borderRadius: BorderRadius.circular(
+                              RoastmateRadius.full,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -218,22 +204,6 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
                     ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: RoastmateSpacing.md),
-          Wrap(
-            spacing: RoastmateSpacing.sm,
-            runSpacing: RoastmateSpacing.xs,
-            children: _buildLegend(),
-          ),
-          const SizedBox(height: RoastmateSpacing.xs),
-          Text(
-            hasImage
-                ? _detectionSummary()
-                : '${widget.result.visibleBeans} biji terdeteksi · '
-                    'anotasi tidak dapat ditampilkan',
-            style: RoastmateText.labelSm.copyWith(
-              color: RoastmateColors.textSecondary,
             ),
           ),
         ],
@@ -264,50 +234,6 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
     );
   }
 
-  String _detectionSummary() {
-    final parts = widget.result.defectCounts.entries
-        .where((e) => e.key != DefectClass.normal && e.value > 0)
-        .map((e) => '${e.value} ${e.key.name}');
-    final details = parts.isEmpty ? '' : ' · ${parts.join(' · ')}';
-    return '${widget.result.visibleBeans} biji terdeteksi$details';
-  }
-
-  List<Widget> _buildLegend() {
-    final Map<DefectClass, String> labels = {
-      DefectClass.normal: 'Normal',
-      DefectClass.quaker: 'Quaker',
-      DefectClass.broken: 'Broken',
-      DefectClass.severe: 'Severe',
-    };
-
-    return widget.result.defectCounts.entries
-        .where((e) => e.value > 0)
-        .map((e) {
-      final color =
-          RoastmateColors.defect[e.key.name] ?? RoastmateColors.primary;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '${labels[e.key]} (${e.value})',
-            style: RoastmateText.labelSm.copyWith(
-              color: RoastmateColors.textPrimary,
-            ),
-          ),
-        ],
-      );
-    }).toList();
-  }
-
   void _showFullScreenImage(String path) {
     final imageSize = _imageSize;
     if (_imageLoadFailed || imageSize == null) return;
@@ -331,16 +257,7 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
                 aspectRatio: imageSize.aspectRatio,
                 child: Stack(
                   fit: StackFit.expand,
-                  children: [
-                    AnalysisImage(imagePath: path),
-                    if (widget.result.detections.isNotEmpty)
-                      CustomPaint(
-                        painter: BeanOverlayPainter(
-                          widget.result.detections,
-                          imageSize: imageSize,
-                        ),
-                      ),
-                  ],
+                  children: [AnalysisImage(imagePath: path)],
                 ),
               ),
             ),
