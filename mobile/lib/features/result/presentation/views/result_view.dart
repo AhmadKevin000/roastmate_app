@@ -13,7 +13,6 @@ import '../widgets/quality_score_card.dart';
 import '../widgets/brew_recommendation_card.dart';
 import '../widgets/personal_rating_card.dart';
 import '../widgets/visual_evidence_card.dart';
-import '../widgets/composition_breakdown_card.dart';
 import '../widgets/disclaimer_banner.dart';
 import '../../../../core/widgets/roastmate_app_bar.dart';
 import '../../../scan/presentation/viewmodels/scan_setup_view_model.dart';
@@ -242,8 +241,6 @@ class _InspectionDetailScreenState
                       result: result,
                       imagePath: detail.imagePath,
                     ),
-                    const SizedBox(height: RoastmateSpacing.xl),
-                    CompositionBreakdownCard(result: result),
                     const SizedBox(height: RoastmateSpacing.xl),
                     const DisclaimerBanner(),
                     const SizedBox(height: RoastmateSpacing.xl),
