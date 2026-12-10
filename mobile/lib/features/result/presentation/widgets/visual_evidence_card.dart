@@ -115,34 +115,6 @@ class _VisualEvidenceCardState extends State<VisualEvidenceCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.center_focus_strong_outlined,
-                    size: 16,
-                    color: RoastmateColors.textSecondary,
-                  ),
-                  const SizedBox(width: RoastmateSpacing.sm),
-                  Text(
-                    'Bukti Visual Klasifikasi',
-                    style: RoastmateText.labelSm.copyWith(
-                      color: RoastmateColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                widget.result.modelVersion,
-                style: RoastmateText.labelSm.copyWith(
-                  color: RoastmateColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: RoastmateSpacing.md),
           ClipRRect(
             borderRadius: BorderRadius.circular(RoastmateRadius.small),
             child: AspectRatio(
