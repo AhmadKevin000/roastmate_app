@@ -1,57 +1,50 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' show StateNotifier;
 
-import '../../../../core/database/app_database.dart';
-import '../../../../features/analysis/data/sources/analysis_repository.dart';
+import '../../../../features/analysis/data/sources/analysis_cloud_repository.dart';
 import '../../../../shared/models/analysis_result.dart';
 import '../../domain/entities/analysis_detail.dart';
 
-/// State layar Detail Inspeksi (Plan 3): loading → content, atau error
-/// bila id tidak ada / tak terbaca.
+/// State layar Detail Inspeksi: loading → content, atau error.
 @immutable
 class ResultState {
-  const ResultState.loading()
-      : loading = true,
-        content = null,
-        error = null;
+  const ResultState.loading() : loading = true, content = null, error = null;
 
   const ResultState.content(AnalysisDetail detail)
-      : loading = false,
-        content = detail,
-        error = null;
+    : loading = false,
+      content = detail,
+      error = null;
 
   const ResultState.error(String message)
-      : loading = false,
-        content = null,
-        error = message;
+    : loading = false,
+      content = null,
+      error = message;
 
   final bool loading;
   final AnalysisDetail? content;
   final String? error;
 }
 
-/// Muat detail analisis dari SQLite per [analysisId] (Plan 3 §6).
+/// Muat detail analisis dari Supabase per [analysisId] (uuid).
 ///
-/// - [analysisId] null (route `draft` setelah scan) → [fallback]
-///   dibungkus [AnalysisDetail] tanpa sentuh DB.
-/// - Baca DB gagal (mis. lingkungan tanpa SQLite) dan [fallback] ada →
-///   fallback dipakai, bukan error (AC-04 alur scan).
-/// - Id tidak ada di DB → error state.
+/// - [analysisId] null (route `draft`) → pakai [fallback] dari alur scan.
+/// - Cloud gagal dan [fallback] ada → fallback dipakai, bukan error (AC-04).
 class ResultViewModel extends StateNotifier<ResultState> {
-  ResultViewModel({required this.analysisId, this.fallback})
-      : super(const ResultState.loading());
+  ResultViewModel({
+    required this.analysisId,
+    this.fallback,
+    AnalysisRepository? repository,
+  }) : _repository = repository,
+       super(const ResultState.loading());
 
-  /// Id baris `analyses`; null bila belum tersimpan (draft).
-  final int? analysisId;
-
-  /// Data in-memory dari alur scan (route extra).
+  final String? analysisId;
   final InspectionResult? fallback;
+  final AnalysisRepository? _repository;
 
-  /// [state] yang aman dibaca dari luar subclass (UI & test).
   ResultState get viewState => state;
 
   Future<void> load() async {
-    if (analysisId == null) {
+    if (analysisId == null || _repository == null) {
       final fb = fallback;
       state = fb == null
           ? const ResultState.error('Analisis tidak ditemukan')
@@ -60,8 +53,7 @@ class ResultViewModel extends StateNotifier<ResultState> {
     }
 
     try {
-      final db = await AppDatabase.instance.database;
-      final detail = await AnalysisRepository(db).getDetail(analysisId!);
+      final detail = await _repository.getDetail(analysisId!);
       state = detail == null
           ? const ResultState.error('Analisis tidak ditemukan')
           : ResultState.content(detail);
@@ -73,12 +65,38 @@ class ResultViewModel extends StateNotifier<ResultState> {
     }
   }
 
-  /// Bungkus [InspectionResult] in-memory menjadi [AnalysisDetail];
-  /// rekomendasi/alternatif/summaryText ikut dari result itu sendiri
-  /// (bukan dari join DB).
+  /// Ganti nama batch: simpan ke cloud (bila sudah tersimpan) lalu perbarui
+  /// tampilan. Draft (belum ada uuid) hanya mengubah state lokal.
+  Future<bool> renameBatch(String name) async {
+    final detail = state.content;
+    if (detail == null || name.trim().isEmpty) return false;
+    final repo = _repository;
+    final id = analysisId;
+    if (repo != null && id != null && id != 'draft') {
+      try {
+        await repo.renameBatch(id, name);
+      } catch (_) {
+        return false;
+      }
+    }
+    state = ResultState.content(
+      AnalysisDetail(
+        analysisId: detail.analysisId,
+        result: detail.displayResult.copyWith(batchName: name.trim()),
+        imagePath: detail.imagePath,
+        recommendation: detail.recommendation,
+        alternatives: detail.alternatives,
+        summaryText: detail.summaryText,
+        personalRating: detail.personalRating,
+        personalRatingNote: detail.personalRatingNote,
+      ),
+    );
+    return true;
+  }
+
   AnalysisDetail _detailFromFallback(InspectionResult result) {
     return AnalysisDetail(
-      analysisId: result.analysisId ?? 0,
+      analysisId: result.analysisId ?? 'draft',
       result: result,
       imagePath: result.imagePath,
       recommendation: result.recommendation,

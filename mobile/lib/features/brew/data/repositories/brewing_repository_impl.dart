@@ -5,14 +5,28 @@ import '../../../../core/database/app_database.dart';
 import '../../domain/entities/brew_recipe.dart';
 import '../../domain/entities/brew_tool.dart';
 import '../../domain/repositories/brewing_repository.dart';
+import '../../../analysis/data/sources/cloud_data_client.dart';
 
 class BrewingRepositoryImpl implements BrewingRepository {
   final AppDatabase _dbProvider;
   final Database? _directDb;
+  final CloudDataClient? _cloud;
 
-  BrewingRepositoryImpl({AppDatabase? dbProvider, Database? database})
-      : _dbProvider = dbProvider ?? AppDatabase.instance,
-        _directDb = database;
+  BrewingRepositoryImpl({
+    AppDatabase? dbProvider,
+    Database? database,
+    CloudDataClient? cloudClient,
+  })  : _dbProvider = dbProvider ?? AppDatabase.instance,
+        _directDb = database,
+        _cloud = cloudClient;
+
+  CloudDataClient get _cloudClient {
+    final client = _cloud;
+    if (client == null) {
+      throw StateError('Supabase belum tersedia untuk resep user.');
+    }
+    return client;
+  }
 
   Future<Database> get _db async => _directDb ?? await _dbProvider.database;
 
@@ -131,11 +145,10 @@ class BrewingRepositoryImpl implements BrewingRepository {
 
   @override
   Future<BrewRecipe?> getUserRecipeById(String recipeId) async {
-    final db = await _db;
-    final rows = await db.query(
+    final rows = await _cloudClient.selectRows(
       'user_brew_recipes',
-      where: 'recipe_id = ?',
-      whereArgs: [recipeId],
+      column: 'recipe_id',
+      value: recipeId,
       limit: 1,
     );
     if (rows.isEmpty) return null;
@@ -144,21 +157,20 @@ class BrewingRepositoryImpl implements BrewingRepository {
 
   @override
   Future<List<BrewRecipe>> getUserRecipes() async {
-    final db = await _db;
-    final rows = await db.query(
+    final rows = await _cloudClient.selectRows(
       'user_brew_recipes',
-      orderBy: 'created_at DESC',
+      orderBy: 'created_at',
     );
     return rows.map(_parseUserRecipe).toList();
   }
 
   @override
   Future<void> insertUserRecipe(BrewRecipe recipe) async {
-    final db = await _db;
-    // Validasi ringan: bila metode KB dipilih, pastikan ada (FK juga menolak).
-    // `methodId` null = metode "Lainnya" (di luar KB) — sah (v6).
+    // Validasi ringan: bila metode KB dipilih, pastikan ada di katalog lokal.
+    // `methodId` null = metode "Lainnya" (di luar KB) — sah.
     final methodId = recipe.methodId;
     if (methodId != null) {
+      final db = await _db;
       final methodRows = await db.query(
         'brew_methods',
         where: 'method_id = ?',
@@ -169,85 +181,67 @@ class BrewingRepositoryImpl implements BrewingRepository {
         throw Exception('Metode $methodId tidak ada di knowledge base');
       }
     }
-    await db.insert(
+    final userId = _cloudClient.currentUserId;
+    if (userId == null) {
+      throw StateError('Harus masuk untuk menyimpan resep.');
+    }
+    await _cloudClient.insertRow(
       'user_brew_recipes',
       <String, Object?>{
-        'recipe_id': 'U${DateTime.now().microsecondsSinceEpoch}',
-        'name': recipe.name,
-        'method_id': methodId,
-        'method_name': recipe.methodName,
-        'species': recipe.species,
-        'quality_profile': recipe.qualityProfile,
-        'roast_context': recipe.roastContext,
-        'dose_g': recipe.doseG,
-        'water_volume_ml': recipe.waterVolumeMl,
-        'grind_size': recipe.grindSize,
-        'temperature_c': recipe.temperatureC,
-        'brewing_time_s': recipe.brewingTimeS,
-        'steps': recipe.steps.isEmpty ? null : jsonEncode(_stepsToJson(recipe.steps)),
-        'video_url': recipe.videoUrl,
-        'notes': recipe.notes,
-        'created_at': DateTime.now().toIso8601String(),
+        ..._userRecipePayload(recipe, includeId: true),
+        'uuid': recipe.recipeId,
+        'user_id': userId,
       },
     );
   }
 
   @override
   Future<void> deleteUserRecipe(String recipeId) async {
-    final db = await _db;
-    // Tombstone dulu — sama seperti deleteAnalysis (D-32). Tanpa ini resep
-    // akan muncul lagi saat pull dari device lain.
-    final rows = await db.query(
+    await _cloudClient.deleteRows(
       'user_brew_recipes',
-      columns: ['uuid'],
-      where: 'recipe_id = ?',
-      whereArgs: [recipeId],
-      limit: 1,
-    );
-    final uuid = rows.isEmpty ? null : rows.first['uuid'] as String?;
-    if (uuid != null) {
-      await db.insert(
-        'sync_deletes',
-        {
-          'uuid': uuid,
-          'table_name': 'user_brew_recipes',
-          'deleted_at': DateTime.now().toUtc().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-    await db.delete(
-      'user_brew_recipes',
-      where: 'recipe_id = ?',
-      whereArgs: [recipeId],
+      column: 'recipe_id',
+      value: recipeId,
     );
   }
 
   @override
   Future<void> updateUserRecipe(BrewRecipe recipe) async {
-    final db = await _db;
-    await db.update(
+    await _cloudClient.updateRows(
       'user_brew_recipes',
-      <String, Object?>{
-        'name': recipe.name,
-        'method_id': recipe.methodId,
-        'method_name': recipe.methodName,
-        'species': recipe.species,
-        'quality_profile': recipe.qualityProfile,
-        'roast_context': recipe.roastContext,
-        'dose_g': recipe.doseG,
-        'water_volume_ml': recipe.waterVolumeMl,
-        'grind_size': recipe.grindSize,
-        'temperature_c': recipe.temperatureC,
-        'brewing_time_s': recipe.brewingTimeS,
-        'steps': recipe.steps.isEmpty ? null : jsonEncode(_stepsToJson(recipe.steps)),
-        'video_url': recipe.videoUrl,
-        'notes': recipe.notes,
-        'updated_at': DateTime.now().toIso8601String(),
-      },
-      where: 'recipe_id = ?',
-      whereArgs: [recipe.recipeId],
+      _userRecipePayload(recipe, includeId: false),
+      column: 'recipe_id',
+      value: recipe.recipeId,
     );
+  }
+
+  /// Payload kolom resep user — sama untuk insert dan update.
+  Map<String, Object?> _userRecipePayload(
+    BrewRecipe recipe, {
+    required bool includeId,
+  }) {
+    final payload = <String, Object?>{
+      'name': recipe.name,
+      'method_id': recipe.methodId,
+      'method_name': recipe.methodName,
+      'species': recipe.species,
+      'quality_profile': recipe.qualityProfile,
+      'roast_context': recipe.roastContext,
+      'dose_g': recipe.doseG,
+      'water_volume_ml': recipe.waterVolumeMl,
+      'grind_size': recipe.grindSize,
+      'temperature_c': recipe.temperatureC,
+      'brewing_time_s': recipe.brewingTimeS,
+      'steps': recipe.steps.isEmpty
+          ? null
+          : jsonEncode(_stepsToJson(recipe.steps)),
+      'video_url': recipe.videoUrl,
+      'notes': recipe.notes,
+    };
+    if (includeId) {
+      payload['recipe_id'] = 'U${DateTime.now().microsecondsSinceEpoch}';
+      payload['created_at'] = DateTime.now().toIso8601String();
+    }
+    return payload;
   }
 
   Future<List<BrewTool>> _getToolsForMethod(Database db, String methodId) async {

@@ -1,14 +1,16 @@
-import 'package:sqflite/sqflite.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/database/app_database.dart';
+import '../../../../core/network/supabase_service.dart';
+import '../../../analysis/data/sources/cloud_data_client.dart';
 
 /// Jumlah kartu "Analisis Terakhir" di Beranda.
 const int kHomeRecentLimit = 3;
 
-/// Potret agregat tabel `analyses` untuk Beranda.
-///
-/// Sengaja berisi tipe primitif (bukan entity) supaya repository yang
-/// memetakan ke domain dan bisa diuji tanpa SQLite.
+/// Jendela baris yang diambil sebelum sort client-side. created_at bertipe
+/// TEXT berformat campuran — ORDER BY string di server tidak kronologis.
+const int kHomeRecentWindow = 200;
+
+/// Potret agregat analisis untuk Beranda (tipe primitif, mudah dites).
 class AnalysisSummarySnapshot {
   const AnalysisSummarySnapshot({
     required this.totalAnalyses,
@@ -18,48 +20,34 @@ class AnalysisSummarySnapshot {
   });
 
   final int totalAnalyses;
-
-  /// `null` bila belum ada analisis atau skor belum terisi.
   final double? averageScore;
-
-  /// Jumlah analisis per species dominan.
   final Map<String, int> speciesCounts;
 
-  /// Baris terbaru: `id`, `name`, `created_at`, `species`, `visible_beans`,
+  /// Baris terbaru: `uuid`, `name`, `created_at`, `species`, `visible_beans`,
   /// `quality_score`, `image_path`, `personal_rating`.
   final List<Map<String, Object?>> recentRows;
 }
 
-/// Sumber data Beranda. Satu-satunya tempat query SQL beranda.
 abstract interface class AnalysisSummarySource {
   Future<AnalysisSummarySnapshot> fetchSummary({int recentLimit});
 }
 
-/// Implementasi SQLite: agregasi dilakukan di database, bukan di UI.
-class SqliteAnalysisSummarySource implements AnalysisSummarySource {
-  SqliteAnalysisSummarySource({
-    AppDatabase? database,
-    Future<Database> Function()? databaseOpener,
-  }) : _databaseOpener = databaseOpener ?? _defaultOpener(database);
+/// Agregasi Beranda diambil dari RPC `user_stats` — bukan SQLite.
+class CloudAnalysisSummarySource implements AnalysisSummarySource {
+  CloudAnalysisSummarySource(this._client);
 
-  /// Pembuka database; bisa diganti pada test (mis. database in-memory).
-  final Future<Database> Function() _databaseOpener;
-
-  static Future<Database> Function() _defaultOpener(AppDatabase? database) {
-    final appDatabase = database ?? AppDatabase.instance;
-    return () => appDatabase.database;
-  }
+  final CloudDataClient _client;
 
   @override
   Future<AnalysisSummarySnapshot> fetchSummary({
     int recentLimit = kHomeRecentLimit,
   }) async {
-    final db = await _databaseOpener();
-
-    final total =
-        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM analyses')) ??
-            0;
-
+    final stats = await _client.callRpc(
+      'user_stats',
+      const <String, Object?>{},
+    );
+    final map = stats is Map ? stats : <Object?, Object?>{};
+    final total = (map['total_scans'] as num?)?.toInt() ?? 0;
     if (total == 0) {
       return const AnalysisSummarySnapshot(
         totalAnalyses: 0,
@@ -69,23 +57,14 @@ class SqliteAnalysisSummarySource implements AnalysisSummarySource {
       );
     }
 
-    final averageRows =
-        await db.rawQuery('SELECT AVG(quality_score) AS average_score FROM analyses');
-    final averageScore = averageRows.isEmpty
-        ? null
-        : (averageRows.first['average_score'] as num?)?.toDouble();
-
-    final speciesRows = await db.rawQuery('''
-      SELECT species, COUNT(*) AS total
-      FROM analyses
-      WHERE species IS NOT NULL
-      GROUP BY species
-    ''');
-
-    final recentRows = await db.query(
+    // created_at bertipe TEXT dengan format campuran (baris lama tanpa
+    // offset zona), sehingga ORDER BY string di server tidak kronologis.
+    // Ambil jendela besar lalu urutkan di client berdasarkan hasil parse —
+    // pendekatan yang sama dengan Riwayat.
+    final rows = await _client.selectRows(
       'analyses',
-      columns: <String>[
-        'id',
+      columns: const <String>[
+        'uuid',
         'name',
         'created_at',
         'species',
@@ -94,18 +73,39 @@ class SqliteAnalysisSummarySource implements AnalysisSummarySource {
         'image_path',
         'personal_rating',
       ],
-      orderBy: 'created_at DESC',
-      limit: recentLimit,
+      limit: kHomeRecentWindow,
     );
+    final recentRows = [...rows]
+      ..sort((a, b) {
+        final at = DateTime.tryParse((a['created_at'] as String?) ?? '');
+        final bt = DateTime.tryParse((b['created_at'] as String?) ?? '');
+        if (at == null) return bt == null ? 0 : 1;
+        if (bt == null) return -1;
+        return bt.compareTo(at);
+      });
+    final limited = recentRows.take(recentLimit).toList();
 
+    final rawSpecies = map['species_counts'];
     return AnalysisSummarySnapshot(
       totalAnalyses: total,
-      averageScore: averageScore,
-      speciesCounts: <String, int>{
-        for (final row in speciesRows)
-          row['species'] as String: (row['total'] as num).toInt(),
-      },
-      recentRows: recentRows,
+      averageScore: (map['avg_score'] as num?)?.toDouble(),
+      speciesCounts: rawSpecies is Map
+          ? <String, int>{
+              for (final entry in rawSpecies.entries)
+                entry.key.toString(): (entry.value as num).toInt(),
+            }
+          : <String, int>{},
+      recentRows: limited,
     );
   }
 }
+
+final analysisSummarySourceProvider = Provider<AnalysisSummarySource>((ref) {
+  final service = ref.watch(supabaseServiceProvider);
+  if (service.client == null) {
+    throw StateError(
+      'Supabase belum terinisialisasi — Beranda tidak tersedia.',
+    );
+  }
+  return CloudAnalysisSummarySource(ref.read(cloudDataClientProvider));
+});

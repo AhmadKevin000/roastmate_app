@@ -5,14 +5,14 @@ import '../../data/repositories/brewing_repository_impl.dart';
 import '../../domain/entities/brew_recipe.dart';
 import '../../domain/entities/coffee_species_preset.dart';
 import '../../domain/repositories/brewing_repository.dart';
-import '../../../sync/data/sync_coordinator.dart';
+import '../../../analysis/data/sources/cloud_data_client.dart';
 
 /// Provider instance repository brewing.
 final brewingRepositoryProvider = Provider<BrewingRepository>((ref) {
-  return BrewingRepositoryImpl();
+  return BrewingRepositoryImpl(cloudClient: ref.read(cloudDataClientProvider));
 });
 
-/// State katalog seduh (metode + resep + resep user + query pencarian).
+/// State katalog seduh (metode + resep + resep user + pencarian + filter).
 @immutable
 class BrewCatalogState {
   final bool isLoading;
@@ -26,6 +26,15 @@ class BrewCatalogState {
   /// Kata kunci pencarian real-time (case-insensitive) di halaman Resep.
   final String searchQuery;
 
+  /// Filter chip (F11). `ownership`: 'all' | 'mine'.
+  final String ownership;
+
+  /// null = semua species.
+  final String? speciesFilter;
+
+  /// null = semua roast.
+  final String? roastFilter;
+
   const BrewCatalogState({
     this.isLoading = false,
     this.methods = const [],
@@ -33,6 +42,9 @@ class BrewCatalogState {
     this.userRecipes = const [],
     this.errorMessage,
     this.searchQuery = '',
+    this.ownership = 'all',
+    this.speciesFilter,
+    this.roastFilter,
   });
 
   BrewCatalogState copyWith({
@@ -43,6 +55,9 @@ class BrewCatalogState {
     String? errorMessage,
     bool clearError = false,
     String? searchQuery,
+    String? ownership,
+    String? speciesFilter,
+    String? roastFilter,
   }) {
     return BrewCatalogState(
       isLoading: isLoading ?? this.isLoading,
@@ -51,6 +66,9 @@ class BrewCatalogState {
       userRecipes: userRecipes ?? this.userRecipes,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       searchQuery: searchQuery ?? this.searchQuery,
+      ownership: ownership ?? this.ownership,
+      speciesFilter: speciesFilter ?? this.speciesFilter,
+      roastFilter: roastFilter ?? this.roastFilter,
     );
   }
 
@@ -59,6 +77,21 @@ class BrewCatalogState {
   String get normalizedQuery => searchQuery.trim().toLowerCase();
 
   bool get hasSearchQuery => normalizedQuery.isNotEmpty;
+
+  /// true bila ada filter species/roast/ownership aktif (selain default).
+  bool get hasActiveFilters =>
+      ownership != 'all' || speciesFilter != null || roastFilter != null;
+
+  /// Apakah resep cocok dengan filter species + roast (roast konteks
+  /// "Light/Medium" cocok dengan chip "Medium").
+  static bool matchesRecipe(BrewRecipe recipe, String? species, String? roast) {
+    if (species != null && recipe.species != species) return false;
+    if (roast != null) {
+      final contexts = recipe.roastContext.split('/');
+      if (!contexts.any((c) => c.trim() == roast)) return false;
+    }
+    return true;
+  }
 
   BrewMethod? methodById(String methodId) {
     for (final method in methods) {
@@ -95,6 +128,33 @@ class BrewCatalogState {
     return null;
   }
 
+  /// Filter chip (F11). `ownership`: 'all' | 'mine'.
+  static const Object _unset = Object();
+
+  /// Mengubah filter tanpa menyentuh nilai yang tidak diberikan.
+  /// Dipakai `resetFilters` untuk menghapus filter dengan meneruskan `null`.
+  BrewCatalogState copyWithFilter({
+    String? ownership,
+    Object? speciesFilter = _unset,
+    Object? roastFilter = _unset,
+  }) {
+    return BrewCatalogState(
+      isLoading: isLoading,
+      methods: methods,
+      recipes: recipes,
+      userRecipes: userRecipes,
+      errorMessage: errorMessage,
+      searchQuery: searchQuery,
+      ownership: ownership ?? this.ownership,
+      speciesFilter: speciesFilter == _unset
+          ? this.speciesFilter
+          : speciesFilter as String?,
+      roastFilter: roastFilter == _unset
+          ? this.roastFilter
+          : roastFilter as String?,
+    );
+  }
+
   /// Resep yang ditampilkan pada kartu metode: saat mencari, utamakan
   /// varian resep yang cocok dengan [searchQuery] (mis. `Liberika`).
   BrewRecipe? displayedRecipeForMethod(String methodId) {
@@ -116,33 +176,46 @@ class BrewCatalogState {
     return recipeForMethod(methodId);
   }
 
-  /// Daftar metode bawaan yang lolos kata kunci pencarian.
+  /// Metode KB yang lolos pencarian + filter chip.
+  /// Metode dianggap cocok bila resep default-nya cocok.
   List<BrewMethod> get filteredMethods {
-    if (!hasSearchQuery) return methods;
+    if (ownership == 'mine') return const [];
     final q = normalizedQuery;
     return [
       for (final method in methods)
-        if (_methodMatchesQuery(method, q)) method,
+        if (_methodMatchesQuery(method, q) && _methodMatchesChips(method))
+          method,
     ];
   }
 
-  /// Daftar resep kustom user yang lolos kata kunci pencarian.
+  /// true bila metode lolos filter chip species/roast/ownership.
+  bool _methodMatchesChips(BrewMethod method) {
+    final recipe = recipeForMethod(method.methodId);
+    return recipe != null && matchesRecipe(recipe, speciesFilter, roastFilter);
+  }
+
+  /// Daftar resep kustom user yang lolos pencarian + filter chip.
   List<BrewRecipe> get filteredUserRecipes {
-    if (!hasSearchQuery) return userRecipes;
     final q = normalizedQuery;
     return [
       for (final recipe in userRecipes)
         if (_recipeMatchesQuery(
-          recipe,
-          recipe.methodId == null ? null : methodById(recipe.methodId!),
-          q,
-        ))
+              recipe,
+              recipe.methodId == null ? null : methodById(recipe.methodId!),
+              q,
+            ) &&
+            matchesRecipe(recipe, speciesFilter, roastFilter))
           recipe,
     ];
   }
 
+  /// true bila pencarian aktif dan hasilnya kosong.
   bool get isSearchEmpty =>
       hasSearchQuery && filteredMethods.isEmpty && filteredUserRecipes.isEmpty;
+
+  /// true bila semua bagian hasil filter kosong.
+  bool get isFilterEmpty =>
+      filteredMethods.isEmpty && filteredUserRecipes.isEmpty;
 
   bool _methodMatchesQuery(BrewMethod method, String q) {
     if (_containsQuery(method.methodName, q) ||
@@ -175,7 +248,9 @@ class BrewCatalogState {
     final option = speciesOptionOf(recipe.species);
     if (_containsQuery(option.formLabel, q) ||
         _containsQuery(option.badgeLabel, q) ||
-        option.searchAliases.any((alias) => alias.contains(q) || q.contains(alias) && q.length >= 4)) {
+        option.searchAliases.any(
+          (alias) => alias.contains(q) || q.contains(alias) && q.length >= 4,
+        )) {
       return true;
     }
 
@@ -200,16 +275,17 @@ class BrewCatalogState {
 /// Memuat data dari SQLite via [BrewingRepository].
 class BrewViewModel extends StateNotifier<BrewCatalogState> {
   final BrewingRepository _repository;
-  final SyncCoordinator? _syncCoordinator;
 
-  BrewViewModel(this._repository, {SyncCoordinator? syncCoordinator})
-    : _syncCoordinator = syncCoordinator,
-      super(const BrewCatalogState(isLoading: true)) {
+  BrewViewModel(this._repository)
+    : super(const BrewCatalogState(isLoading: true)) {
     load();
   }
 
   Future<void> load() async {
     final currentQuery = state.searchQuery;
+    final currentOwnership = state.ownership;
+    final currentSpecies = state.speciesFilter;
+    final currentRoast = state.roastFilter;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final methods = await _repository.getMethods();
@@ -226,12 +302,18 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
         recipes: allRecipes,
         userRecipes: userRecipes,
         searchQuery: currentQuery,
+        ownership: currentOwnership,
+        speciesFilter: currentSpecies,
+        roastFilter: currentRoast,
       );
     } catch (e) {
       state = BrewCatalogState(
         isLoading: false,
         errorMessage: 'Gagal memuat katalog seduh: $e',
         searchQuery: currentQuery,
+        ownership: currentOwnership,
+        speciesFilter: currentSpecies,
+        roastFilter: currentRoast,
       );
     }
   }
@@ -251,14 +333,12 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
   /// Menyimpan resep user baru, lalu memuat ulang katalog.
   Future<void> addRecipe(BrewRecipe recipe) async {
     await _repository.insertUserRecipe(recipe);
-    _syncCoordinator?.scheduleSync();
     await load();
   }
 
   /// Menghapus resep user, lalu memuat ulang katalog.
   Future<void> removeRecipe(String recipeId) async {
     await _repository.deleteUserRecipe(recipeId);
-    _syncCoordinator?.scheduleSync();
     await load();
   }
 
@@ -267,17 +347,36 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
     await _repository.updateUserRecipe(recipe);
     await load();
   }
+
+  // ---- Filter chip (F11) — state di provider agar tidak reset saat pindah tab.
+
+  void setOwnership(String ownership) {
+    state = state.copyWithFilter(ownership: ownership);
+  }
+
+  void setSpeciesFilter(String? species) {
+    state = state.copyWithFilter(speciesFilter: species);
+  }
+
+  void setRoastFilter(String? roast) {
+    state = state.copyWithFilter(roastFilter: roast);
+  }
+
+  void resetFilters() {
+    state = state.copyWithFilter(
+      ownership: 'all',
+      speciesFilter: null,
+      roastFilter: null,
+    );
+  }
 }
 
 /// Provider katalog seduh.
 final brewCatalogProvider =
     StateNotifierProvider<BrewViewModel, BrewCatalogState>((ref) {
-  final repo = ref.watch(brewingRepositoryProvider);
-  return BrewViewModel(
-    repo,
-    syncCoordinator: ref.read(syncCoordinatorProvider),
-  );
-});
+      final repo = ref.watch(brewingRepositoryProvider);
+      return BrewViewModel(repo);
+    });
 
 /// Metode berdasarkan id (untuk Detail Resep).
 final brewMethodByIdProvider = Provider.family<BrewMethod?, String>((ref, id) {
@@ -285,15 +384,17 @@ final brewMethodByIdProvider = Provider.family<BrewMethod?, String>((ref, id) {
 });
 
 /// Resep berdasarkan id metode (untuk Detail Resep).
-final brewRecipeForMethodProvider =
-    Provider.family<BrewRecipe?, String>((ref, id) {
+final brewRecipeForMethodProvider = Provider.family<BrewRecipe?, String>((
+  ref,
+  id,
+) {
   return ref.watch(brewCatalogProvider).displayedRecipeForMethod(id);
 });
 
 /// Resep user berdasarkan id (untuk Detail Resep Kamu) — baca DB langsung
 /// (di luar state katalog & reseed KB).
-final brewUserRecipeByIdProvider =
-    FutureProvider.autoDispose.family<BrewRecipe?, String>((ref, id) async {
-  final repo = ref.watch(brewingRepositoryProvider);
-  return repo.getUserRecipeById(id);
-});
+final brewUserRecipeByIdProvider = FutureProvider.autoDispose
+    .family<BrewRecipe?, String>((ref, id) async {
+      final repo = ref.watch(brewingRepositoryProvider);
+      return repo.getUserRecipeById(id);
+    });

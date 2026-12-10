@@ -14,7 +14,6 @@ import '../../features/brew/domain/entities/brew_recipe.dart';
 import '../../features/home/presentation/views/home_view.dart';
 import '../../features/onboarding/presentation/views/onboarding_view.dart';
 import '../../features/result/presentation/views/result_view.dart';
-import '../../features/scan/presentation/views/scan_setup_view.dart';
 import '../../features/scan/presentation/views/scan_view.dart';
 import '../../shared/models/analysis_result.dart';
 import '../main_shell.dart';
@@ -25,8 +24,6 @@ import '../main_shell.dart';
 /// `/home` · `/scan` · `/result/:analysisId` · `/history` ·
 /// `/history/:analysisId` · `/brewing` · `/brewing/new` ·
 /// `/brewing/user/:recipeId` · `/brewing/:methodId`.
-///
-/// Tambahan `/scan/setup` — form nama jenis biji sebelum membuka kamera.
 ///
 /// Tiga tab (`/home`, `/history`, `/brewing`) dibungkus [MainShell] (bottom nav).
 /// Scan & detail di-push sebagai layar penuh.
@@ -78,24 +75,20 @@ final GoRouter appRouter = GoRouter(
         ),
       ],
     ),
-    GoRoute(
-      path: '/scan/setup',
-      builder: (context, state) => const ScanSetupView(),
-    ),
     GoRoute(path: '/scan', builder: (context, state) => const CameraScreen()),
     GoRoute(
       path: '/result/:analysisId',
       builder: (context, state) => InspectionDetailScreen(
-        // Int → id baris `analyses` (baca DB). Non-int (`draft`, `scan-*`)
-        // → analysisId null → fallback `state.extra` (alur scan, Plan 3).
-        analysisId: int.tryParse(state.pathParameters['analysisId'] ?? ''),
+        // UUID baris `analyses` di cloud. `draft` → analysisId null →
+        // fallback `state.extra` (alur scan).
+        analysisId: state.pathParameters['analysisId'],
         fallback: state.extra as InspectionResult?,
       ),
     ),
     GoRoute(
       path: '/history/:analysisId',
       builder: (context, state) => InspectionDetailScreen(
-        analysisId: int.tryParse(state.pathParameters['analysisId'] ?? ''),
+        analysisId: state.pathParameters['analysisId'],
         fallback: state.extra as InspectionResult?,
       ),
     ),

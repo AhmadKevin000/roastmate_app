@@ -1,8 +1,10 @@
 /// Agregasi hasil per-biji menjadi metrik batch (pure Dart, mudah diuji).
 ///
 /// Aturan mengikuti `docs/ARCHITECTURE_ML.md` §7–§8:
-/// - `defect_rate` = rata-rata *soft expected severity* per biji
-///   (dot product distribusi defect ⊗ bobot severity).
+/// - `defect_rate` = **hitungan keras (argmax)**: setiap biji diberi satu
+///   kelas defect, lalu dihitung rata-rata bobot severity (`docs/PRD.md`).
+///   Rumus soft expected severity di `ARCHITECTURE_ML.md` §7 **ditolak**
+///   (keputusan #15) — kode dan dokumen tidak diubah.
 /// - Species dengan confidence < 0.70 → `Mixed`.
 /// - Roast dengan confidence < 0.45 → ditandai `uncertain` (nilai kelas tetap
 ///   disimpan agar CHECK kolom `roast` terpenuhi; UI memakai confidence).

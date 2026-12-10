@@ -17,6 +17,7 @@ import 'package:pbl_sem5/features/brew/domain/entities/brew_recipe.dart';
 import 'package:pbl_sem5/features/brew/presentation/viewmodels/brew_view_model.dart';
 import 'package:pbl_sem5/features/brew/presentation/views/brew_catalog_screen.dart';
 import 'package:pbl_sem5/features/brew/presentation/views/user_recipe_form_screen.dart';
+import '../helpers/fake_cloud_data_client.dart';
 
 Future<Database> openInMemory() async {
   return databaseFactoryFfi.openDatabase(
@@ -42,7 +43,10 @@ Future<Database> openInMemory() async {
 }
 
 Widget _app(Database db, {String initial = '/brewing/new'}) {
-  final repo = BrewingRepositoryImpl(database: db);
+  final repo = BrewingRepositoryImpl(
+    database: db,
+    cloudClient: FakeCloudDataClient(),
+  );
   return ProviderScope(
     overrides: [
       brewingRepositoryProvider.overrideWithValue(repo),

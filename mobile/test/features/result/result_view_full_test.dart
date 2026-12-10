@@ -10,8 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pbl_sem5/core/theme/roastmate_theme.dart';
+import 'package:pbl_sem5/features/analysis/data/sources/analysis_cloud_repository.dart';
 import 'package:pbl_sem5/features/result/data/sources/mock_inspection_source.dart';
 import 'package:pbl_sem5/features/result/presentation/views/result_view.dart';
+import '../../helpers/fake_cloud_data_client.dart';
 
 Future<void> _loadInter() async {
   final loader = FontLoader('Inter');
@@ -42,6 +44,11 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            analysisRepositoryProvider.overrideWithValue(
+              AnalysisRepository(FakeCloudDataClient()),
+            ),
+          ],
           child: MaterialApp(
             theme: roastmateTheme,
             // Route `draft` (analysisId null) → data in-memory langsung

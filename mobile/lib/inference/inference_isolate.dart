@@ -10,9 +10,12 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
-import 'package:tflite_flutter/tflite_flutter.dart';
+import 'package:flutter_litert/flutter_litert.dart';
 
 import 'image_ops.dart';
+import 'image_quality.dart';
+import 'inference_exceptions.dart';
+import 'model_labels.dart';
 import 'yolo_postprocess.dart';
 
 /// Batas jumlah biji yang diklasifikasi (jaga latensi & RAM).
@@ -75,6 +78,11 @@ Future<List<RawBeanData>> _runPipeline({
       ? decoded
       : decoded.convert(numChannels: 3);
 
+  // ---- 0) Quality gate — tolak foto tak layak sebelum bayar biaya deteksi
+  //         (D-03: di dalam isolate yang sama, sebelum detektor).
+  final quality = checkImageQuality(source);
+  if (!quality.ok) throw LowQualityImageException(quality.reason!);
+
   // ---- 1) Detector ----
   final boxes = _detect(
     source,
@@ -83,6 +91,10 @@ Future<List<RawBeanData>> _runPipeline({
     iouThreshold: kDetectorIou,
   );
   if (boxes.isEmpty) return const <RawBeanData>[];
+
+  if (boxes.length < kMinBeansForAnalysis) {
+    throw TooFewBeansException(boxes.length);
+  }
 
   final limited = boxes.length > kMaxBeans
       ? boxes.sublist(0, kMaxBeans)
@@ -93,8 +105,19 @@ Future<List<RawBeanData>> _runPipeline({
   final roastProbs = _classifyAll(source, limited, roastPath);
   final defectProbs = _classifyAll(source, limited, defectPath);
 
+  // Filter SETELAH ketiga classifier, supaya indeks biji tetap sinkron.
+  final valid = <int>[];
+  for (var i = 0; i < limited.length; i++) {
+    if (speciesProbs[i] != null &&
+        roastProbs[i] != null &&
+        defectProbs[i] != null) {
+      valid.add(i);
+    }
+  }
+  if (valid.isEmpty) throw const TooFewBeansException(0);
+
   return <RawBeanData>[
-    for (var i = 0; i < limited.length; i++)
+    for (final i in valid)
       RawBeanData(
         box: <double>[
           limited[i].x1,
@@ -103,9 +126,9 @@ Future<List<RawBeanData>> _runPipeline({
           limited[i].y2,
         ],
         detectConfidence: limited[i].confidence,
-        speciesProbs: speciesProbs[i],
-        roastProbs: roastProbs[i],
-        defectProbs: defectProbs[i],
+        speciesProbs: speciesProbs[i]!,
+        roastProbs: roastProbs[i]!,
+        defectProbs: defectProbs[i]!,
       ),
   ];
 }
@@ -124,8 +147,23 @@ List<RawDetection> _detect(
     options: InterpreterOptions()..threads = 2,
   );
   try {
+    final inputShape = interpreter.getInputTensor(0).shape;
+    if (inputShape.length != 4 ||
+        inputShape[0] != 1 ||
+        inputShape[1] != 640 ||
+        inputShape[2] != 640 ||
+        inputShape[3] != 3) {
+      throw StateError(
+        'Input detector tidak sesuai: $inputShape, diharapkan [1, 640, 640, 3]',
+      );
+    }
     final outputTensor = interpreter.getOutputTensor(0);
     final shape = outputTensor.shape; // [1, 5, 8400]
+    if (shape.length != 3 || shape[0] != 1 || shape[1] < 5 || shape[2] <= 0) {
+      throw StateError(
+        'Output detector tidak sesuai: $shape, diharapkan [1, 5, 8400]',
+      );
+    }
     final anchors = shape[2];
     final channels = shape[1];
 
@@ -161,7 +199,8 @@ List<RawDetection> _detect(
 }
 
 /// Klasifikasi semua kotak dengan satu model (dimuat sekali, lalu ditutup).
-List<List<double>> _classifyAll(
+/// `null` untuk biji dengan crop terlalu kecil — lihat `cropNormalized`.
+List<List<double>?> _classifyAll(
   img.Image source,
   List<RawDetection> boxes,
   String modelPath,
@@ -171,13 +210,38 @@ List<List<double>> _classifyAll(
     options: InterpreterOptions()..threads = 2,
   );
   try {
+    final inputShape = interpreter.getInputTensor(0).shape;
+    if (inputShape.length != 4 ||
+        inputShape[0] != 1 ||
+        inputShape[1] != 224 ||
+        inputShape[2] != 224 ||
+        inputShape[3] != 3) {
+      throw StateError(
+        'Input classifier tidak sesuai: $inputShape, diharapkan [1, 224, 224, 3]',
+      );
+    }
     final outputTensor = interpreter.getOutputTensor(0);
     final classCount = outputTensor.shape.last;
+    final expectedCount = modelPath.contains('species')
+        ? kSpeciesLabels.length
+        : modelPath.contains('roast')
+            ? kRoastLabels.length
+            : kDefectLabels.length;
+    if (classCount != expectedCount) {
+      throw StateError(
+        'Jumlah kelas model tidak sesuai: $classCount, diharapkan $expectedCount '
+        '($modelPath). Probabilitas tidak boleh dipotong diam-diam.',
+      );
+    }
     final outBytes = Uint8List(outputTensor.numBytes());
 
-    final results = <List<double>>[];
+    final results = <List<double>?>[];
     for (final box in boxes) {
       final crop = cropNormalized(source, box.x1, box.y1, box.x2, box.y2);
+      if (crop == null) {
+        results.add(null);
+        continue;
+      }
       final input = toClassifierInput(crop);
       interpreter.run(input.buffer, outBytes.buffer);
       final probs = outBytes.buffer.asFloat32List();

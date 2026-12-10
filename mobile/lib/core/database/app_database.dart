@@ -313,19 +313,15 @@ class AppDatabase {
       );
     }
 
-    await batch.commit(noResult: true);
-
-    // Backfill klasifikasi foto untuk baris lama (v9): URL Cloudinary sudah
-    // terunggah, path lokal masih menunggu antrean retry.
-    if (oldVersion < 9) {
-      await db.rawUpdate('''
-        UPDATE analyses SET image_sync_status = CASE
-          WHEN image_path LIKE 'http%' THEN 'uploaded'
-          WHEN image_path IS NOT NULL AND image_path != '' THEN 'pending'
-          ELSE 'none' END
-        WHERE image_sync_status = 'none'
-      ''');
+    // v9 → v10: cloud-first. Turunkan child FK lebih dulu. Data dinamis lama
+    // tidak dimigrasi ke cloud — dianggap data dev (keputusan F5).
+    if (oldVersion < 10) {
+      for (final table in kCloudOnlyTables) {
+        batch.execute('DROP TABLE IF EXISTS $table');
+      }
     }
+
+    await batch.commit(noResult: true);
 
     if (oldVersion < 6) {
       await db.execute('PRAGMA foreign_keys = ON');

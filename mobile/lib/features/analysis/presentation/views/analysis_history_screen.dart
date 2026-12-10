@@ -1,28 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/database/app_database.dart';
+import '../../../../core/network/supabase_service.dart';
 import '../../../../core/theme/roastmate_colors.dart';
-import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
-import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/widgets/roastmate_app_header.dart';
 import '../../data/sources/mock_analysis_history.dart';
 import '../../data/sources/analysis_repository.dart';
-import '../../domain/entities/analysis_history_item.dart';
 import '../widgets/history_filter_bar.dart';
 import '../widgets/history_card.dart';
+import '../widgets/history_empty_state.dart';
 import '../widgets/history_export_card.dart';
-import '../../../sync/data/sync_coordinator.dart';
+import '../widgets/history_header.dart';
 
-/// Layar Riwayat Analisis (tab Analisis).
+/// Layar Riwayat Analisis (tab Analisis) dengan pencarian (F10).
 ///
-/// Sumber data: SQLite lewat [AnalysisRepository]. Bila [items] diberikan
-/// (mis. dari test), nilainya dipakai apa adanya. Bila database kosong atau
-/// gagal dibuka, fallback ke [mockAnalysisHistory] agar UI tetap bisa
-/// didemokan sebelum pipeline analisis menyimpan data nyata.
+/// Sumber data: Supabase lewat [AnalysisRepository]. Bila [items] diberikan
+/// (mis. dari test), nilainya dipakai apa adanya dan pencarian dilokalkan.
+/// Data mock HANYA dipakai saat Supabase tidak terkonfigurasi (dev tanpa
+/// kredensial). Kegagalan nyata (jaringan, RLS, dsb.) tampil sebagai state
+/// error — bukan diam-diam diganti data dummy.
 class AnalysisHistoryScreen extends ConsumerStatefulWidget {
-  /// Daftar item riwayat. Bila null, muat dari SQLite (fallback ke mock).
+  /// Daftar item riwayat. Bila null, muat dari cloud (mock hanya saat dev
+  /// tanpa kredensial cloud).
   final List<AnalysisHistoryItem>? items;
 
   const AnalysisHistoryScreen({super.key, this.items});
@@ -40,10 +42,21 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     'Mixed',
   ];
 
+  static const Duration _debounceDuration = Duration(milliseconds: 300);
+
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+  int _searchGeneration = 0;
+
   String _selectedFilter = 'Semua';
+  String _query = '';
 
   List<AnalysisHistoryItem>? _loadedItems;
   bool _loading = false;
+  bool _searchFailed = false;
+
+  /// Gagal memuat riwayat awal dari cloud (bukan kosong, bukan mock).
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -51,30 +64,102 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     if (widget.items == null) _loadItems();
   }
 
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadItems() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
     try {
-      final db = await AppDatabase.instance.database;
-      final history = await AnalysisRepository(db).getHistory();
+      final history = await ref.read(analysisRepositoryProvider).getHistory();
       if (!mounted) return;
       setState(() => _loadedItems = history);
-    } catch (_) {
-      // Database belum siap (mis. di platform belum didukung) — pakai mock.
+    } catch (e, st) {
       if (!mounted) return;
-      setState(() => _loadedItems = mockAnalysisHistory);
+      // Provider Supabase bisa tidak ter-override (test/env tanpa init) —
+      // perlakukan seperti cloud nonaktif.
+      bool cloudReady;
+      try {
+        cloudReady = ref.read(supabaseServiceProvider).available;
+      } catch (_) {
+        cloudReady = false;
+      }
+      if (!cloudReady) {
+        // Dev tanpa kredensial dart-define — mock agar UI tetap tampil.
+        debugPrint('[History] cloud nonaktif — memakai data mock. error: $e');
+        setState(() => _loadedItems = mockAnalysisHistory);
+        return;
+      }
+      // Kegagalan nyata (jaringan, RLS, dsb.) — jangan ganti dengan dummy.
+      debugPrint('[History] gagal memuat riwayat: $e\n$st');
+      setState(() {
+        _loadedItems = const [];
+        _loadFailed = true;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  List<AnalysisHistoryItem> get _allItems {
-    if (widget.items != null) return widget.items!;
-    return _loadedItems ?? mockAnalysisHistory;
+  /// Ketik → debounce 300 ms → query cloud. Hapus semua teks → langsung
+  /// reset. Query lama dibatalkan lewat penomoran generasi.
+  void _onSearchChanged(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    if (value.isEmpty) {
+      _query = '';
+      return;
+    }
+    _debounce = Timer(_debounceDuration, () => _runSearch(value));
   }
 
+  Future<void> _runSearch(String query) async {
+    final generation = ++_searchGeneration;
+    try {
+      final results = await ref
+          .read(analysisRepositoryProvider)
+          .search(query: query, species: _speciesFilter);
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _query = query;
+        _searchFailed = false;
+        _loadedItems = results;
+      });
+    } catch (_) {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() {
+        _query = query;
+        _searchFailed = true;
+      });
+    }
+  }
+
+  /// null = tanpa filter species (chip "Semua").
+  String? get _speciesFilter =>
+      _selectedFilter == 'Semua' ? null : _selectedFilter;
+
+  /// Saat query aktif: hasil sudah terfilter species dari RPC — filter lokal
+  /// hanya berlaku untuk mode tanpa query (item injected/mock).
   List<AnalysisHistoryItem> get _filteredItems {
-    if (_selectedFilter == 'Semua') return _allItems;
-    return _allItems.where((item) => item.species == _selectedFilter).toList();
+    final items = _allItems;
+    if (_query.isNotEmpty) return items;
+    if (_selectedFilter == 'Semua') return items;
+    return items.where((item) => item.species == _selectedFilter).toList();
+  }
+
+  List<AnalysisHistoryItem> get _allItems {
+    if (widget.items != null) return widget.items!;
+    final loaded = _loadedItems;
+    if (loaded != null) return loaded;
+    // Belum selesai memuat (atau gagal tanpa cloud) — mock hanya placeholder
+    // dev; state gagal ditangani lewat [_loadFailed] di build.
+    return mockAnalysisHistory;
   }
 
   Map<String, int> get _filterCounts {
@@ -88,19 +173,17 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   }
 
   Future<void> _openDetail(AnalysisHistoryItem item) async {
-    // Navigasi per id (Plan 3): detail dibaca dari SQLite. Item mock
-    // (tanpa id) → segmen non-int + extra in-memory (fallback router).
+    // Navigasi per uuid; item mock (tanpa id) → segmen `mock` + extra.
     final id = item.detail.analysisId;
     await context.push('/history/${id ?? 'mock'}', extra: item.detail);
-    // Penilaian pribadi bisa berubah di Detail Inspeksi (v8) — muat ulang
-    // supaya bintang di kartu langsung ikut terbarui.
-    if (mounted && widget.items == null) await _loadItems();
+    // Rating bisa berubah di Detail — muat ulang agar bintang ikut terbarui.
+    if (mounted && widget.items == null && _query.isEmpty) await _loadItems();
   }
 
   /// Hapus satu analisis + children (cascade) lalu muat ulang (v6).
   Future<void> _confirmDelete(AnalysisHistoryItem item) async {
     final id = item.detail.analysisId;
-    if (id == null) return; // item mock — tidak ada baris DB
+    if (id == null) return; // item mock — tidak ada baris cloud
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -128,10 +211,12 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     if (confirmed != true) return;
 
     try {
-      final db = await AppDatabase.instance.database;
-      await AnalysisRepository(db).deleteAnalysis(id);
-      ref.read(syncCoordinatorProvider).scheduleSync();
-      await _loadItems();
+      await ref.read(analysisRepositoryProvider).deleteAnalysis(id);
+      if (mounted && _query.isNotEmpty) {
+        await _runSearch(_query); // segarkan hasil pencarian.
+      } else {
+        await _loadItems();
+      }
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -171,8 +256,17 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildTitleRow(),
-                  const SizedBox(height: RoastmateSpacing.lg),
+                  HistoryHeader(
+                    totalItems: _allItems.length,
+                    searchController: _searchController,
+                    onSearchChanged: _onSearchChanged,
+                    onClearSearch: () {
+                      _searchController.clear();
+                      _onSearchChanged('');
+                    },
+                    onExport: _onExportCsv,
+                  ),
+                  const SizedBox(height: RoastmateSpacing.md),
                   HistoryFilterBar(
                     options: _filterOptions,
                     selected: _selectedFilter,
@@ -181,8 +275,20 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
                         setState(() => _selectedFilter = value),
                   ),
                   const SizedBox(height: RoastmateSpacing.lg),
-                  if (items.isEmpty)
-                    _buildEmptyState()
+                  if (_searchFailed && _query.isNotEmpty)
+                    const HistoryEmptyState(variant: EmptyStateVariant.offline)
+                  else if (_loadFailed)
+                    HistoryEmptyState(
+                      variant: EmptyStateVariant.offline,
+                      onRetry: _loadItems,
+                    )
+                  else if (items.isEmpty)
+                    HistoryEmptyState(
+                      variant: _query.isEmpty
+                          ? EmptyStateVariant.noData
+                          : EmptyStateVariant.noResults,
+                      query: _query,
+                    )
                   else
                     for (int i = 0; i < items.length; i++) ...[
                       HistoryCard(
@@ -201,84 +307,6 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
                 ],
               ),
             ),
-    );
-  }
-
-  Widget _buildTitleRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Riwayat Analisis',
-                style: RoastmateText.headlineSm.copyWith(
-                  color: RoastmateColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: RoastmateSpacing.xs),
-              Text(
-                'Total ${_allItems.length} penilaian batch optik tersimpan',
-                style: RoastmateText.bodyMd.copyWith(
-                  color: RoastmateColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: RoastmateSpacing.md),
-        Material(
-          color: RoastmateColors.surfaceContainer,
-          borderRadius: BorderRadius.circular(RoastmateRadius.full),
-          child: InkWell(
-            onTap: _onExportCsv,
-            borderRadius: BorderRadius.circular(RoastmateRadius.full),
-            child: const SizedBox(
-              width: 48,
-              height: 48,
-              child: Icon(Icons.download, color: RoastmateColors.primary),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(RoastmateSpacing.xl),
-      decoration: BoxDecoration(
-        color: RoastmateColors.surface,
-        borderRadius: BorderRadius.circular(RoastmateRadius.large),
-        border: Border.all(color: RoastmateColors.borderDefault),
-      ),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.inbox_outlined,
-            size: 40,
-            color: RoastmateColors.iconMuted,
-          ),
-          const SizedBox(height: RoastmateSpacing.md),
-          Text(
-            'Belum ada riwayat untuk filter ini',
-            style: RoastmateText.titleSm.copyWith(
-              color: RoastmateColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: RoastmateSpacing.xs),
-          Text(
-            'Coba pilih filter lain atau scan batch baru.',
-            textAlign: TextAlign.center,
-            style: RoastmateText.bodySm.copyWith(
-              color: RoastmateColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

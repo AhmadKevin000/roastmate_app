@@ -2,7 +2,7 @@ import '../../../analysis/domain/entities/analysis_history_item.dart';
 import '../../../../shared/models/analysis_result.dart';
 import '../../../../shared/utils/brew_label_helpers.dart';
 
-/// Data lengkap satu analisis yang dibaca dari SQLite per [analysisId]
+/// Data lengkap satu analisis yang dibaca dari Supabase per [analysisId]
 /// (Plan 3): [result] (`analyses` + `analysis_defects`), foto
 /// [imagePath] (URL Cloudinary atau path lokal), rekomendasi + alternatif
 /// dari join knowledge base, dan [summaryText] yang di-generate saat baca
@@ -19,7 +19,7 @@ class AnalysisDetail {
     this.personalRatingNote,
   });
 
-  final int analysisId;
+  final String analysisId;
 
   /// Hasil `_fromRow` repository + counts defect 4 kelas.
   final InspectionResult result;

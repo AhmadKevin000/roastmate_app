@@ -8,6 +8,7 @@ import '../../../../core/theme/roastmate_spacing.dart';
 import '../../../../core/theme/roastmate_text.dart';
 import '../../../../core/widgets/roastmate_app_header.dart';
 import '../viewmodels/brew_view_model.dart';
+import '../widgets/brew_filter_bar.dart';
 import '../widgets/brew_method_card.dart';
 import '../widgets/brewing_tip_card.dart';
 import '../widgets/user_recipe_card.dart';
@@ -76,7 +77,25 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
             _buildTitleRow(context, state),
             const SizedBox(height: RoastmateSpacing.md),
             _buildSearchBar(state),
-            const SizedBox(height: RoastmateSpacing.lg),
+            // Filter chip disembunyikan saat pencarian aktif agar tidak
+            // mempersingkat area hasil (search dan filter saling eksklusif).
+            if (!state.hasSearchQuery) ...[
+              const SizedBox(height: RoastmateSpacing.md),
+              BrewFilterBar(
+                ownership: state.ownership,
+                speciesFilter: state.speciesFilter,
+                roastFilter: state.roastFilter,
+                onOwnership: (value) =>
+                    ref.read(brewCatalogProvider.notifier).setOwnership(value),
+                onSpecies: (value) => ref
+                    .read(brewCatalogProvider.notifier)
+                    .setSpeciesFilter(value),
+                onRoast: (value) => ref
+                    .read(brewCatalogProvider.notifier)
+                    .setRoastFilter(value),
+              ),
+              const SizedBox(height: RoastmateSpacing.lg),
+            ],
             if (state.isLoading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: RoastmateSpacing.xl),
@@ -113,8 +132,12 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
               )
             else if (state.isEmpty)
               _buildEmpty(context)
-            else if (state.isSearchEmpty)
-              _buildSearchEmpty(context, state.searchQuery)
+            else if (state.isFilterEmpty)
+              state.hasSearchQuery
+                  ? _buildSearchEmpty(context, state.searchQuery)
+                  : state.hasActiveFilters
+                  ? _buildFilterEmpty(context, ref)
+                  : _buildEmpty(context)
             else ...[
               if (filteredMethods.isNotEmpty) ...[
                 for (final method in filteredMethods)
@@ -130,37 +153,41 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
                   ),
                 const SizedBox(height: RoastmateSpacing.sm),
               ],
-              _buildUserRecipesHeader(state, filteredUserRecipes.length),
-              const SizedBox(height: RoastmateSpacing.sm),
-              if (filteredUserRecipes.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: RoastmateSpacing.sm,
-                  ),
-                  child: Text(
-                    state.hasSearchQuery
-                        ? 'Tidak ada resep kustom yang cocok dengan '
-                            '"${state.searchQuery.trim()}".'
-                        : 'Belum ada resep buatanmu — ketuk tombol + di pojok '
-                            'kanan bawah untuk menambah.',
-                    style: RoastmateText.bodySm.copyWith(
-                      color: RoastmateColors.textSecondary,
-                    ),
-                  ),
-                )
-              else
-                for (final recipe in filteredUserRecipes)
+              if (state.ownership != 'mine') ...[
+                _buildUserRecipesHeader(state, filteredUserRecipes.length),
+                const SizedBox(height: RoastmateSpacing.sm),
+                if (filteredUserRecipes.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: RoastmateSpacing.sm),
-                    child: UserRecipeCard(
-                      recipe: recipe,
-                      method: recipe.methodId == null
-                          ? null
-                          : state.methodById(recipe.methodId!),
-                      onTap: () =>
-                          context.push('/brewing/user/${recipe.recipeId}'),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: RoastmateSpacing.sm,
                     ),
-                  ),
+                    child: Text(
+                      state.hasSearchQuery
+                          ? 'Tidak ada resep kustom yang cocok dengan '
+                                '"${state.searchQuery.trim()}".'
+                          : 'Belum ada resep buatanmu — ketuk tombol + di pojok '
+                                'kanan bawah untuk menambah.',
+                      style: RoastmateText.bodySm.copyWith(
+                        color: RoastmateColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  for (final recipe in filteredUserRecipes)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        bottom: RoastmateSpacing.sm,
+                      ),
+                      child: UserRecipeCard(
+                        recipe: recipe,
+                        method: recipe.methodId == null
+                            ? null
+                            : state.methodById(recipe.methodId!),
+                        onTap: () =>
+                            context.push('/brewing/user/${recipe.recipeId}'),
+                      ),
+                    ),
+              ],
             ],
             const SizedBox(height: RoastmateSpacing.sm),
             const BrewingTipCard(),
@@ -228,7 +255,8 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
   }
 
   Widget _buildUserRecipesHeader(BrewCatalogState state, int visibleCount) {
-    final countText = state.hasSearchQuery && visibleCount != state.userRecipes.length
+    final countText =
+        state.hasSearchQuery && visibleCount != state.userRecipes.length
         ? '$visibleCount dari ${state.userRecipes.length}'
         : '$visibleCount';
     return Row(
@@ -315,6 +343,7 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
     );
   }
 
+  /// Empty state pencarian tanpa hasil (fitur Shabran / `bon`).
   Widget _buildSearchEmpty(BuildContext context, String query) {
     final trimmed = query.trim();
     return Container(
@@ -364,6 +393,41 @@ class _BrewCatalogScreenState extends ConsumerState<BrewCatalogScreen> {
               ),
               minimumSize: const Size(0, 44),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Empty state kombinasi filter tanpa hasil (F11) + tombol reset.
+  Widget _buildFilterEmpty(BuildContext context, WidgetRef ref) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(RoastmateSpacing.xl),
+      decoration: BoxDecoration(
+        color: RoastmateColors.surface,
+        borderRadius: BorderRadius.circular(RoastmateRadius.large),
+        border: Border.all(color: RoastmateColors.borderDefault),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.filter_alt_off_outlined,
+            size: 32,
+            color: RoastmateColors.iconMuted,
+          ),
+          const SizedBox(height: RoastmateSpacing.md),
+          Text(
+            'Tidak ada resep dengan filter ini',
+            style: RoastmateText.bodyLg.copyWith(
+              color: RoastmateColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: RoastmateSpacing.md),
+          OutlinedButton(
+            onPressed: () =>
+                ref.read(brewCatalogProvider.notifier).resetFilters(),
+            child: const Text('Reset filter'),
           ),
         ],
       ),

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/roastmate_colors.dart';
 import '../core/widgets/roastmate_bottom_nav.dart';
 import '../features/home/presentation/viewmodels/home_view_model.dart';
-import '../features/sync/data/sync_coordinator.dart';
+import '../features/scan/data/scan_save_service.dart';
 
 /// Shell navigasi bawah (3 tab) untuk route di dalam `ShellRoute`.
 ///
@@ -43,10 +43,12 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Kembali dari background → coba sinkronkan (Fase 4). Coordinator
-    // melakukan throttle & single-flight, jadi aman dipanggil sering.
+    // Cloud-first: tidak ada sync lokal. Coba kirim antrean scan offline.
     if (state == AppLifecycleState.resumed && mounted) {
-      ref.read(syncCoordinatorProvider).syncNow();
+      ref.read(scanSaveServiceProvider.future).then(
+        (service) => service.retryPending(),
+        onError: (_) {},
+      );
     }
   }
 

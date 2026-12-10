@@ -28,9 +28,11 @@ class HomeAnalysisSummary {
     this.personalRating,
   });
 
-  final int id;
+  final String id;
   final String name;
-  final DateTime createdAt;
+
+  /// Waktu analisis; null bila `created_at` di cloud tidak valid (baris lama).
+  final DateTime? createdAt;
   final String species;
   final int visibleBeans;
   final int qualityScore;
@@ -44,8 +46,10 @@ class HomeAnalysisSummary {
 
   IndicativeGrade get grade => gradeForScore(qualityScore);
 
-  /// Label tanggal ringkas, mis. `12 Mar, 10:24`.
-  String get shortDateLabel => formatShortDateLabel(createdAt);
+  /// Label tanggal ringkas, mis. `12 Mar, 10:24`. Kosong bila tanggal
+  /// tidak valid (baris lama dengan created_at rusak).
+  String get shortDateLabel =>
+      createdAt == null ? '' : formatShortDateLabel(createdAt!);
 }
 
 /// Ringkasan isi tab Beranda.
@@ -62,10 +66,10 @@ class HomeSummary {
 
   /// Kondisi awal: belum ada analisis tersimpan.
   const HomeSummary.empty()
-      : totalAnalyses = 0,
-        averageScore = 0,
-        speciesCounts = const <String, int>{},
-        recentAnalyses = const <HomeAnalysisSummary>[];
+    : totalAnalyses = 0,
+      averageScore = 0,
+      speciesCounts = const <String, int>{},
+      recentAnalyses = const <HomeAnalysisSummary>[];
 
   final int totalAnalyses;
 
