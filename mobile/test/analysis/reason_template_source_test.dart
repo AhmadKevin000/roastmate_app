@@ -1,5 +1,5 @@
-// Uji `ReasonTemplateSource` — 12 key `Species|Roast` persis, non-empty,
-// dan fallback `reasonFor` aman untuk key tak dikenal.
+// Uji `ReasonTemplateSource` — 12 key base `Species|Roast` + 5 key
+// `Species|Roast|Low` (Plan E), non-empty, dan fallback aman.
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,13 +18,18 @@ const Set<String> _expectedKeys = {
   'Mixed|Light',
   'Mixed|Medium',
   'Mixed|Dark',
+  'Robusta|Medium|Low',
+  'Robusta|Dark|Low',
+  'Liberika|Medium|Low',
+  'Liberika|Dark|Low',
+  'Mixed|Dark|Low',
 };
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('ReasonTemplateSource', () {
-    test('memuat tepat 12 key Species|Roast, semua non-empty', () async {
+    test('memuat 12 key base + 5 key Low, semua non-empty', () async {
       final reasons = await ReasonTemplateSource().loadAll();
       expect(reasons.keys.toSet(), _expectedKeys);
       for (final text in reasons.values) {
@@ -36,6 +41,19 @@ void main() {
       final text = await ReasonTemplateSource().reasonFor('Arabica', 'Light');
       expect(text, contains('Arabica'));
       expect(text, contains('Light'));
+    });
+
+    test('reasonFor memakai key Low bila tersedia (Tubruk)', () async {
+      final text = await ReasonTemplateSource()
+          .reasonFor('Robusta', 'Dark', quality: 'Low');
+      expect(text.toLowerCase(), contains('tubruk'));
+    });
+
+    test('reasonFor fallback ke key base bila key Low tidak ada', () async {
+      final base = await ReasonTemplateSource().reasonFor('Arabica', 'Light');
+      final low = await ReasonTemplateSource()
+          .reasonFor('Arabica', 'Light', quality: 'Low');
+      expect(low, base);
     });
 
     test('reasonFor jatuh ke fallback non-kosong untuk key tak dikenal',
