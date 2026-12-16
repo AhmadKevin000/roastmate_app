@@ -1,5 +1,5 @@
 {
-  "kb_version": "1.2",
+  "kb_version": "1.3",
   "tools": [
     {
       "tool_id": "T001",
@@ -56,6 +56,41 @@
       "category": "grinder",
       "image_asset": "assets/images/tools/grinder.png",
       "description": "Penggiling kopi manual atau elektrik dengan burr presisi."
+    },
+    {
+      "tool_id": "T009",
+      "tool_name": "AeroPress (Chamber & Plunger)",
+      "category": "press",
+      "image_asset": null,
+      "description": "Chamber dan plunger AeroPress untuk seduh immersion dengan tekanan manual."
+    },
+    {
+      "tool_id": "T010",
+      "tool_name": "Paper Filter AeroPress",
+      "category": "filter",
+      "image_asset": null,
+      "description": "Kertas saring bulat khusus AeroPress; menyaring sedimen halus."
+    },
+    {
+      "tool_id": "T011",
+      "tool_name": "Moka Pot",
+      "category": "press",
+      "image_asset": null,
+      "description": "Pot stovetop tiga bagian (base, basket, chamber atas) untuk seduh bertekanan."
+    },
+    {
+      "tool_id": "T012",
+      "tool_name": "Kompor / Sumber Panas",
+      "category": "stove",
+      "image_asset": null,
+      "description": "Sumber panas dengan api kecil yang stabil untuk Moka Pot."
+    },
+    {
+      "tool_id": "T013",
+      "tool_name": "Handuk Dingin",
+      "category": "accessory",
+      "image_asset": null,
+      "description": "Handuk basah dingin untuk menghentikan ekstraksi Moka Pot."
     }
   ],
   "methods": [
@@ -98,6 +133,37 @@
         { "tool_id": "T007", "is_required": 1, "notes": "Gelas kaca klasik 200-250ml" },
         { "tool_id": "T003", "is_required": 1, "notes": "Suhu 94-96°C" },
         { "tool_id": "T004", "is_required": 0, "notes": "Bisa diganti sendok takar" }
+      ]
+    },
+    {
+      "method_id": "M004",
+      "method_name": "AeroPress",
+      "method_type": "hybrid",
+      "subtitle": "Tekanan + Immersion, Clean & Tea-like",
+      "image_asset": "assets/images/methods/aeropress.png",
+      "description": "Cup bersih dengan body ringan dan keasaman jelas; air 100°C dengan gilingan medium-fine.",
+      "tools": [
+        { "tool_id": "T009", "is_required": 1, "notes": "Posisi standar (non-inverted)" },
+        { "tool_id": "T010", "is_required": 1, "notes": "Bilas sebelum dipakai (opsional)" },
+        { "tool_id": "T003", "is_required": 1, "notes": "Suhu 100°C" },
+        { "tool_id": "T004", "is_required": 1, "notes": "Timer 3 menit" },
+        { "tool_id": "T008", "is_required": 1, "notes": "Gilingan medium-fine, 20-22 klik" }
+      ]
+    },
+    {
+      "method_id": "M005",
+      "method_name": "Moka Pot",
+      "method_type": "pressure",
+      "subtitle": "Ekstraksi Tekanan Stovetop",
+      "image_asset": "assets/images/methods/moka_pot.png",
+      "description": "Cup pekat dan sirup dari ekstraksi bertekanan di atas kompor; api kecil menjaga rasa tidak pahit.",
+      "tools": [
+        { "tool_id": "T011", "is_required": 1, "notes": "Ukuran 2-3 cup" },
+        { "tool_id": "T012", "is_required": 1, "notes": "Api kecil dan stabil" },
+        { "tool_id": "T003", "is_required": 1, "notes": "Suhu 95°C" },
+        { "tool_id": "T004", "is_required": 1, "notes": "Timer 3 menit 15 detik" },
+        { "tool_id": "T013", "is_required": 0, "notes": "Untuk menghentikan ekstraksi" },
+        { "tool_id": "T008", "is_required": 1, "notes": "Gilingan medium-fine, 14-16 klik" }
       ]
     }
   ],
@@ -254,7 +320,7 @@
       "recipe_id": "R003",
       "method_id": "M003",
       "species": "Robusta",
-      "quality_profile": "Medium",
+      "quality_profile": "Low",
       "roast_context": "Dark",
       "dose_g": 15.0,
       "water_volume_ml": 180,
@@ -592,7 +658,7 @@
       "recipe_id": "R008",
       "method_id": "M003",
       "species": "Robusta",
-      "quality_profile": "Medium",
+      "quality_profile": "Low",
       "roast_context": "Medium",
       "dose_g": 8.0,
       "water_volume_ml": 150,
@@ -1047,6 +1113,447 @@
           "targetTime": "02:50 – 03:10",
           "description": "Aduk perlahan sekali, biarkan ampas mengendap, lalu nikmati seduhan langsung dari gelas.",
           "callout": "Aduk searah 3-5 putaran"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R015",
+      "method_id": "M004",
+      "species": "Arabica",
+      "quality_profile": "High",
+      "roast_context": "Light",
+      "dose_g": 11.0,
+      "water_volume_ml": 200,
+      "grind_size": "Medium-Fine",
+      "temperature_c": 100,
+      "brewing_time_s": 180,
+      "source": "BR005",
+      "is_default": 1,
+      "notes": "Resep Hoffmann: rasio 1:18,2 dengan air 100°C; cup bersih dan tea-like, paling pas untuk light roast.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "AeroPress & Paper Filter",
+          "description": "Bilas paper filter dengan air panas (opsional, tidak mengubah rasa secara berarti), lalu pasang pada cap chamber."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Teko Leher Angsa (Gooseneck Kettle)",
+          "description": "Air mendidih suhu 100°C siap dituang; resep ini memakai suhu penuh."
+        },
+        {
+          "stepNo": 3,
+          "phase": "prep",
+          "title": "Timbangan Digital (Scale) & Timer",
+          "description": "Dikalibrasi dan di-tare ke angka 0.0g sebelum menakar kopi."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Giling & Masukkan Kopi",
+          "targetTime": "00:00",
+          "description": "Giling 11g kopi pada sisi halus dari medium (sekitar 20-22 klik Comandante), masukkan ke chamber AeroPress dalam posisi standar di atas cangkir."
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Penuangan Air",
+          "targetTime": "00:00 – 00:10",
+          "description": "Mulai timer dan tuang seluruh 200ml air 100°C sambil membasahi semua bubuk.",
+          "callout": "Target total: 200 ml"
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Pasang Plunger",
+          "targetTime": "00:10",
+          "description": "Segera dorong plunger sekitar 1 cm ke dalam chamber. Seal ini menahan kopi agar tidak menetes selama perendaman."
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Perendaman",
+          "targetTime": "00:10 – 02:00",
+          "description": "Diamkan tanpa disentuh hingga timer menunjukkan 02:00.",
+          "callout": "Jangan diaduk"
+        },
+        {
+          "stepNo": 5,
+          "phase": "brew",
+          "title": "Swirl",
+          "targetTime": "02:00",
+          "description": "Pegang chamber dan plunger bersama, lalu putar perlahan untuk meratakan ekstraksi. Swirl, jangan diaduk."
+        },
+        {
+          "stepNo": 6,
+          "phase": "brew",
+          "title": "Endapkan Ampas",
+          "targetTime": "02:00 – 02:30",
+          "description": "Tunggu 30 detik agar ampas mengendap di dasar chamber."
+        },
+        {
+          "stepNo": 7,
+          "phase": "brew",
+          "title": "Press",
+          "targetTime": "02:30 – 03:00",
+          "description": "Tekan plunger perlahan sampai habis. Total waktu seduh sekitar 3 menit.",
+          "callout": "Press pelan dan konsisten"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R016",
+      "method_id": "M005",
+      "species": "Robusta",
+      "quality_profile": "Medium",
+      "roast_context": "Dark",
+      "dose_g": 18.0,
+      "water_volume_ml": 150,
+      "grind_size": "Medium-Fine",
+      "temperature_c": 95,
+      "brewing_time_s": 195,
+      "source": "BR005",
+      "is_default": 1,
+      "notes": "Resep Scott Rao: air dipanaskan lebih dulu dan api dijaga kecil agar tidak pahit; yield di cangkir sekitar 90ml.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "Didihkan Air",
+          "description": "Didihkan air di kettle terpisah hingga sekitar 95°C. Air yang sudah panas membuat pot lebih singkat berada di atas api."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Isi Base Moka Pot",
+          "description": "Isi base dengan 150ml air panas sampai di bawah katup keamanan."
+        },
+        {
+          "stepNo": 3,
+          "phase": "prep",
+          "title": "Giling Kopi",
+          "description": "Giling 18g kopi sedikit lebih halus dari garam meja (lebih kasar dari espresso, sekitar 14-16 klik Comandante)."
+        },
+        {
+          "stepNo": 4,
+          "phase": "prep",
+          "title": "Isi Basket",
+          "description": "Isi basket kopi rata sampai bibir, jangan di-tamp."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Rakit & Panaskan",
+          "targetTime": "00:00",
+          "description": "Rakit pot dengan hati-hati memakai handuk karena base berisi air hampir mendidih, lalu taruh di atas api kecil."
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Tunggu Aliran Pertama",
+          "targetTime": "00:00 – 02:00",
+          "description": "Tunggu hingga kopi pertama muncul di chamber atas."
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Alirkan Perlahan",
+          "targetTime": "02:00 – 03:15",
+          "description": "Biarkan kopi mengalir pelan dengan api kecil. Aliran deras menandakan kopi terbakar.",
+          "callout": "Jaga api tetap kecil"
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Angkat dari Api",
+          "targetTime": "03:15",
+          "description": "Angkat pot dari api saat aliran mulai memucat atau memercik."
+        },
+        {
+          "stepNo": 5,
+          "phase": "brew",
+          "title": "Hentikan Ekstraksi",
+          "targetTime": "03:15",
+          "description": "Bungkus base dengan handuk dingin basah untuk menghentikan ekstraksi.",
+          "callout": "Yield di cangkir sekitar 90 ml"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R017",
+      "method_id": "M005",
+      "species": "Robusta",
+      "quality_profile": "Medium",
+      "roast_context": "Medium",
+      "dose_g": 18.0,
+      "water_volume_ml": 150,
+      "grind_size": "Medium-Fine",
+      "temperature_c": 95,
+      "brewing_time_s": 195,
+      "source": "BR005",
+      "is_default": 1,
+      "notes": "Varian Moka Pot untuk Robusta medium; parameter sama dengan resep Scott Rao.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "Didihkan Air",
+          "description": "Didihkan air di kettle terpisah hingga sekitar 95°C. Air yang sudah panas membuat pot lebih singkat berada di atas api."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Isi Base Moka Pot",
+          "description": "Isi base dengan 150ml air panas sampai di bawah katup keamanan."
+        },
+        {
+          "stepNo": 3,
+          "phase": "prep",
+          "title": "Giling Kopi",
+          "description": "Giling 18g kopi sedikit lebih halus dari garam meja (lebih kasar dari espresso, sekitar 14-16 klik Comandante)."
+        },
+        {
+          "stepNo": 4,
+          "phase": "prep",
+          "title": "Isi Basket",
+          "description": "Isi basket kopi rata sampai bibir, jangan di-tamp."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Rakit & Panaskan",
+          "targetTime": "00:00",
+          "description": "Rakit pot dengan hati-hati memakai handuk karena base berisi air hampir mendidih, lalu taruh di atas api kecil."
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Tunggu Aliran Pertama",
+          "targetTime": "00:00 – 02:00",
+          "description": "Tunggu hingga kopi pertama muncul di chamber atas."
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Alirkan Perlahan",
+          "targetTime": "02:00 – 03:15",
+          "description": "Biarkan kopi mengalir pelan dengan api kecil. Aliran deras menandakan kopi terbakar.",
+          "callout": "Jaga api tetap kecil"
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Angkat dari Api",
+          "targetTime": "03:15",
+          "description": "Angkat pot dari api saat aliran mulai memucat atau memercik."
+        },
+        {
+          "stepNo": 5,
+          "phase": "brew",
+          "title": "Hentikan Ekstraksi",
+          "targetTime": "03:15",
+          "description": "Bungkus base dengan handuk dingin basah untuk menghentikan ekstraksi.",
+          "callout": "Yield di cangkir sekitar 90 ml"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R018",
+      "method_id": "M002",
+      "species": "Liberika",
+      "quality_profile": "Medium",
+      "roast_context": "Medium",
+      "dose_g": 18.0,
+      "water_volume_ml": 250,
+      "grind_size": "Medium-Coarse",
+      "temperature_c": 94,
+      "brewing_time_s": 200,
+      "source": "BR009",
+      "is_default": 1,
+      "notes": "Liberika Medium dengan body tebal; rendam penuh 4 menit lalu tekan plunger perlahan.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "Persiapan Alat & Air",
+          "description": "Panaskan air hingga 94°C dan siapkan French Press yang sudah dibilas air panas."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Penakaran Kopi",
+          "description": "Timbang 18g kopi dan giling medium-coarse, lalu masukkan ke dalam French Press."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Penuangan Air",
+          "targetTime": "00:00 – 00:30",
+          "description": "Tuang seluruh 250ml air panas 94°C, pastikan semua bubuk kopi terendam merata.",
+          "callout": "Target timbangan: 250 ml"
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Perendaman",
+          "targetTime": "00:30 – 04:00",
+          "description": "Diamkan selama 3 menit 30 detik tanpa diaduk agar ekstraksi merata dan body terbentuk penuh."
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Putar & Tekan",
+          "targetTime": "04:00",
+          "description": "Aduk perlahan permukaan crust, lalu tekan plunger dengan kecepatan tetap hingga dasar.",
+          "callout": "Tekan dengan kecepatan tetap"
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Penyajian",
+          "targetTime": "04:00 – 04:30",
+          "description": "Segera tuang kopi ke cangkir agar ekstraksi berhenti dan rasa tetap seimbang.",
+          "callout": "Jangan biarkan kopi lama di dalam press"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R019",
+      "method_id": "M005",
+      "species": "Liberika",
+      "quality_profile": "Medium",
+      "roast_context": "Dark",
+      "dose_g": 18.0,
+      "water_volume_ml": 150,
+      "grind_size": "Medium-Fine",
+      "temperature_c": 95,
+      "brewing_time_s": 195,
+      "source": "BR005",
+      "is_default": 1,
+      "notes": "Varian Moka Pot untuk Liberika dark; parameter sama dengan resep Scott Rao.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "Didihkan Air",
+          "description": "Didihkan air di kettle terpisah hingga sekitar 95°C. Air yang sudah panas membuat pot lebih singkat berada di atas api."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Isi Base Moka Pot",
+          "description": "Isi base dengan 150ml air panas sampai di bawah katup keamanan."
+        },
+        {
+          "stepNo": 3,
+          "phase": "prep",
+          "title": "Giling Kopi",
+          "description": "Giling 18g kopi sedikit lebih halus dari garam meja (lebih kasar dari espresso, sekitar 14-16 klik Comandante)."
+        },
+        {
+          "stepNo": 4,
+          "phase": "prep",
+          "title": "Isi Basket",
+          "description": "Isi basket kopi rata sampai bibir, jangan di-tamp."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Rakit & Panaskan",
+          "targetTime": "00:00",
+          "description": "Rakit pot dengan hati-hati memakai handuk karena base berisi air hampir mendidih, lalu taruh di atas api kecil."
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Tunggu Aliran Pertama",
+          "targetTime": "00:00 – 02:00",
+          "description": "Tunggu hingga kopi pertama muncul di chamber atas."
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Alirkan Perlahan",
+          "targetTime": "02:00 – 03:15",
+          "description": "Biarkan kopi mengalir pelan dengan api kecil. Aliran deras menandakan kopi terbakar.",
+          "callout": "Jaga api tetap kecil"
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Angkat dari Api",
+          "targetTime": "03:15",
+          "description": "Angkat pot dari api saat aliran mulai memucat atau memercik."
+        },
+        {
+          "stepNo": 5,
+          "phase": "brew",
+          "title": "Hentikan Ekstraksi",
+          "targetTime": "03:15",
+          "description": "Bungkus base dengan handuk dingin basah untuk menghentikan ekstraksi.",
+          "callout": "Yield di cangkir sekitar 90 ml"
+        }
+      ]
+    },
+    {
+      "recipe_id": "R020",
+      "method_id": "M002",
+      "species": "Mixed",
+      "quality_profile": "Medium",
+      "roast_context": "Dark",
+      "dose_g": 20.0,
+      "water_volume_ml": 300,
+      "grind_size": "Medium-Coarse",
+      "temperature_c": 92,
+      "brewing_time_s": 210,
+      "source": "BR013",
+      "is_default": 1,
+      "notes": "Campuran biji Dark dengan body penuh; gilingan medium-coarse menjaga cup tetap bersih.",
+      "steps": [
+        {
+          "stepNo": 1,
+          "phase": "prep",
+          "title": "Persiapan Alat & Air",
+          "description": "Panaskan air hingga 92°C dan bilas French Press dengan air panas."
+        },
+        {
+          "stepNo": 2,
+          "phase": "prep",
+          "title": "Penakaran Kopi",
+          "description": "Timbang 20g kopi, giling medium-coarse, lalu masukkan ke dalam French Press."
+        },
+        {
+          "stepNo": 1,
+          "phase": "brew",
+          "title": "Penuangan Air",
+          "targetTime": "00:00 – 00:30",
+          "description": "Tuang seluruh 300ml air panas 92°C hingga semua bubuk terendam.",
+          "callout": "Target timbangan: 300 ml"
+        },
+        {
+          "stepNo": 2,
+          "phase": "brew",
+          "title": "Perendaman",
+          "targetTime": "00:30 – 03:30",
+          "description": "Diamkan 3 menit tanpa diaduk agar body dan sweetness keluar merata."
+        },
+        {
+          "stepNo": 3,
+          "phase": "brew",
+          "title": "Putar & Tekan",
+          "targetTime": "03:30",
+          "description": "Aduk permukaan perlahan, lalu tekan plunger dengan kecepatan tetap hingga dasar.",
+          "callout": "Tekan dengan kecepatan tetap"
+        },
+        {
+          "stepNo": 4,
+          "phase": "brew",
+          "title": "Penyajian",
+          "targetTime": "03:30 – 04:00",
+          "description": "Tuang seluruh kopi ke cangkir agar ekstraksi tidak berlanjut.",
+          "callout": "Jangan biarkan kopi lama di dalam press"
         }
       ]
     }
