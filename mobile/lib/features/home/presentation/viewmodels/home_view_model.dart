@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../data/repositories/home_repository.dart';
 import '../../data/sources/analysis_summary_source.dart';
 import '../../domain/entities/home_summary.dart';
@@ -40,7 +41,7 @@ class HomeViewModel extends StateNotifier<HomeState> {
       state = HomeState(isLoading: false, summary: summary);
     } catch (error) {
       if (!mounted) return;
-      state = HomeState(isLoading: false, errorMessage: '$error');
+      state = HomeState(isLoading: false, errorMessage: userMessage(error));
     }
   }
 }

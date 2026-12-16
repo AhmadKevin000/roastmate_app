@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
@@ -298,7 +299,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan resep: $e')),
+          SnackBar(content: Text(userMessage(e))),
         );
       }
     } finally {

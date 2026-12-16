@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
@@ -35,11 +36,9 @@ class UserRecipeDetailScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: RoastmateColors.primary),
         ),
-        error: (e, _) =>
-            _buildNotFound(context, message: 'Gagal memuat resep: $e'),
-        data: (recipe) => recipe == null
-            ? _buildNotFound(context)
-            : _buildContent(recipe),
+        error: (e, _) => _buildNotFound(context, message: userMessage(e)),
+        data: (recipe) =>
+            recipe == null ? _buildNotFound(context) : _buildContent(recipe),
       ),
     );
   }

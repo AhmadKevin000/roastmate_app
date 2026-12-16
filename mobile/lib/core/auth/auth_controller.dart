@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../network/cloud_call_guard.dart';
 import '../network/supabase_service.dart';
+import 'session_guard.dart';
 
 /// State sesi user (D-29).
 class AuthState {
@@ -109,10 +111,24 @@ class AuthController extends Notifier<AuthState> {
     final userId = state.userId;
     if (userId == null) throw StateError('Harus masuk untuk ubah nama.');
 
-    await client.from('profiles').upsert(<String, Object?>{
-      'user_id': userId,
-      'display_name': trimmed,
-    });
+    // Lewat guard yang sama dengan jalur cloud lain: token mati → sesi
+    // dibersihkan, bukan sekadar snackbar "gagal".
+    await guardCloudCall<void>(
+      call: () async {
+        await client.from('profiles').upsert(<String, Object?>{
+          'user_id': userId,
+          'display_name': trimmed,
+        });
+      },
+      sessionExpired: () {
+        final session = client.auth.currentSession;
+        return session == null || session.isExpired;
+      },
+      onSessionExpired: () async {
+        ref.read(sessionExpiredNoticeProvider.notifier).bump();
+        await client.auth.signOut(scope: SignOutScope.local);
+      },
+    );
     await _refreshDisplayName();
   }
 

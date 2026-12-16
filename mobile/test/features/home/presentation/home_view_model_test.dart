@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:pbl_sem5/core/errors/app_failure.dart';
 import 'package:pbl_sem5/features/home/data/repositories/home_repository.dart';
 import 'package:pbl_sem5/features/home/data/sources/analysis_summary_source.dart';
 import 'package:pbl_sem5/features/home/domain/entities/home_summary.dart';
@@ -84,8 +85,28 @@ void main() {
     final state = container.read(homeViewModelProvider);
     expect(state.isLoading, isFalse);
     expect(state.hasError, isTrue);
-    expect(state.errorMessage, contains('disk penuh'));
+    // Pesan mentah tidak boleh bocor ke UI; detail teknis hanya di log.
+    expect(state.errorMessage, 'Terjadi kesalahan. Coba lagi.');
     expect(state.summary.isEmpty, isTrue);
+  });
+
+  test('gangguan jaringan → pesan koneksi, bukan pesan generik', () async {
+    final container = _container(
+      _FakeSummarySource(
+        const AnalysisSummarySnapshot(
+          totalAnalyses: 0,
+          averageScore: null,
+          speciesCounts: <String, int>{},
+          recentRows: <Map<String, Object?>>[],
+        ),
+        error: const NetworkFailure(),
+      ),
+    );
+
+    await container.read(homeViewModelProvider.notifier).load();
+
+    final state = container.read(homeViewModelProvider);
+    expect(state.errorMessage, contains('Koneksi'));
   });
 
   test('riwayat kosong menghasilkan state tanpa error dengan summary kosong',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +32,20 @@ Future<void> main() async {
   final client = supabase.client;
   if (client != null) {
     final session = client.auth.currentSession;
+    // Token sering kedaluwarsa saat app lama tidak dibuka. Refresh di latar
+    // belakang supaya layar pertama tidak menunggu refresh tanpa batas;
+    // kegagalan auth ditangani interceptor cloud (sesi dibersihkan → login).
+    if (session != null && session.isExpired) {
+      unawaited(() async {
+        try {
+          await client.auth.refreshSession().timeout(
+            const Duration(seconds: 10),
+          );
+        } catch (e) {
+          debugPrint('[Auth] refresh awal gagal: $e');
+        }
+      }());
+    }
     AuthGateListenable.instance.update(
       AuthState(userId: session?.user.id, email: session?.user.email),
     );

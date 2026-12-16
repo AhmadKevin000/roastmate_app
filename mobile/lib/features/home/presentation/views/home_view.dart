@@ -99,7 +99,7 @@ class HomePage extends ConsumerWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Riwayat analisis gagal dibaca',
+                      'Data Beranda gagal dimuat',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: _primary,
@@ -111,8 +111,8 @@ class HomePage extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Riwayat disimpan lokal di perangkat ini. Coba muat ulang; '
-                'bila masih gagal, buka kembali aplikasi.',
+                'Periksa koneksi internet. Bila masih gagal, buka kembali '
+                'aplikasi.',
                 style: TextStyle(fontSize: 12, color: _neutral, height: 1.4),
               ),
               const SizedBox(height: 8),
