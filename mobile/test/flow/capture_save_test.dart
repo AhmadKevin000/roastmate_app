@@ -67,6 +67,7 @@ void main() {
     final recommendation = await resolver.resolve(
       species: template.species,
       roast: template.roast,
+      quality: profileName(result.qualityProfile),
     );
     expect(recommendation, isNotNull,
         reason: 'KB harus punya resep default untuk ${template.species}|${template.roast}');

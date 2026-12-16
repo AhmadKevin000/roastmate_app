@@ -423,15 +423,19 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     }
 
     RecommendationRef? recommendation;
+    final result = buildResultFromBatch(summary, displayName, batchLabel);
     try {
       recommendation = await RecommendationResolver(
         ref.read(brewingRepositoryProvider),
         const ReasonTemplateSource(),
-      ).resolve(species: summary.species, roast: summary.roast);
+      ).resolve(
+        species: summary.species,
+        roast: summary.roast,
+        quality: profileName(result.qualityProfile),
+      );
     } catch (e) {
       debugPrint('[Scan] Rekomendasi dilewati: $e');
     }
-    final result = buildResultFromBatch(summary, displayName, batchLabel);
 
     // 2) Upload dulu supaya `image_path` sudah URL saat baris dibuat.
     final minimumDelay = Future<void>.delayed(const Duration(seconds: 1));

@@ -8,4 +8,4 @@ library;
 export 'analysis_cloud_repository.dart';
 export '../../domain/entities/analysis_history_item.dart';
 export '../mappers/analysis_cloud_mapper.dart'
-    show formatHistoryDate, relativeTimeLabel;
+    show formatHistoryDate, relativeTimeLabel, profileName;

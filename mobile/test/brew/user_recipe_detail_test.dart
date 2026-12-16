@@ -36,13 +36,6 @@ class _FakeBrewingRepository implements BrewingRepository {
   Future<BrewRecipe?> getDefaultRecipe(String methodId) async => null;
 
   @override
-  Future<BrewRecipe?> findDefaultRecipe({
-    required String species,
-    required String roastContext,
-  }) async =>
-      null;
-
-  @override
   Future<List<BrewTool>> getAllTools() async => const [];
 
   @override
