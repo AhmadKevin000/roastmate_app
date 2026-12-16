@@ -399,3 +399,25 @@ final brewUserRecipeByIdProvider = FutureProvider.autoDispose
       final repo = ref.watch(brewingRepositoryProvider);
       return repo.getUserRecipeById(id);
     });
+
+/// Resep user yang relevan untuk hasil analisis (D-A): species harus sama,
+/// resep dengan `roastContext` persis cocok diurutkan lebih dulu.
+/// Maksimal 3 kartu; kosong = kartu tidak dirender.
+final userRecipeSuggestionsProvider = FutureProvider.autoDispose
+    .family<List<BrewRecipe>, ({String species, String roast})>((ref, query) async {
+      final repo = ref.watch(brewingRepositoryProvider);
+      final recipes = await repo.getUserRecipes();
+      final matches = recipes
+          .where((recipe) => recipe.species == query.species)
+          .toList();
+
+      // Urutan: roast persis cocok dulu, sisanya menyusul (urutan asli
+      // dipertahankan — tidak bergantung pada stabilitas sort).
+      final exact = matches.where(
+        (recipe) => recipe.roastContext == query.roast,
+      );
+      final others = matches.where(
+        (recipe) => recipe.roastContext != query.roast,
+      );
+      return <BrewRecipe>[...exact, ...others].take(3).toList();
+    });
