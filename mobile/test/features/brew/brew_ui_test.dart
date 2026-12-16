@@ -66,21 +66,6 @@ class _FakeBrewingRepository implements BrewingRepository {
 
   @override
   Future<void> updateUserRecipe(BrewRecipe recipe) async {}
-
-  @override
-  Future<BrewRecipe?> findDefaultRecipe({
-    required String species,
-    required String roastContext,
-  }) async {
-    for (final r in mockBrewRecipes) {
-      if (r.species == species &&
-          r.roastContext == roastContext &&
-          r.isDefault) {
-        return r;
-      }
-    }
-    return null;
-  }
 }
 
 Widget _app({BrewingRepository? repo}) => ProviderScope(

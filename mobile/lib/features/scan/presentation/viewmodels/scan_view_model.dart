@@ -71,13 +71,35 @@ class CameraState {
 class CameraViewModel extends StateNotifier<CameraState> {
   List<CameraDescription> _cameras = [];
 
+  /// Guard anti double-init. Dua `initCamera()` bersamaan membuka dua sesi
+  /// kamera; Camera2 abort native pada kasus itu — pemicu force close saat
+  /// scan gagal berulang.
+  bool _initializing = false;
+
   CameraViewModel() : super(const CameraState()) {
     initCamera();
   }
 
   /// Menginisialisasi kamera perangkat (Pilih Kamera Belakang).
   Future<void> initCamera() async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    if (_initializing) return;
+    _initializing = true;
+
+    // Lepas controller lama lebih dulu: menimpa `state.controller` tanpa
+    // dispose meninggalkan sesi kamera tetap terbuka.
+    final previous = state.controller;
+    state = CameraState(
+      isLoading: true,
+      isFlashOn: state.isFlashOn,
+      isLightOn: state.isLightOn,
+      selectedZoom: state.selectedZoom,
+    );
+    if (previous != null) {
+      try {
+        await previous.dispose();
+      } catch (_) {}
+    }
+
     try {
       _cameras = await availableCameras();
       if (_cameras.isEmpty) {
@@ -125,6 +147,8 @@ class CameraViewModel extends StateNotifier<CameraState> {
         isInitialized: false,
         errorMessage: 'Gagal menginisialisasi kamera: ${e.toString()}',
       );
+    } finally {
+      _initializing = false;
     }
   }
 

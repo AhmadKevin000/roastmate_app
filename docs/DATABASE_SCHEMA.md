@@ -69,7 +69,7 @@ CREATE TABLE brew_methods (
 );
 ```
 
-Contoh: `M001 V60 pour_over` · `M002 French Press immersion` · `M003 AeroPress hybrid` · `M004 Moka Pot pressure` · `M005 Kopi Tubruk immersion`.
+Contoh: `M001 V60 pour_over` · `M002 French Press immersion` · `M003 Kopi Tubruk immersion` · `M004 AeroPress hybrid` · `M005 Moka Pot pressure`.
 
 ---
 
@@ -87,7 +87,7 @@ CREATE TABLE brew_tools (
 );
 ```
 
-Contoh: `T001 Dripper V60` · `T002 Paper Filter` · `T003 Gooseneck Kettle` · `T004 Digital Scale`.
+Contoh: `T001 Dripper V60` · `T002 Paper Filter` · `T003 Gooseneck Kettle` · `T004 Digital Scale` · `T009 AeroPress` · `T011 Moka Pot`.
 
 ---
 
@@ -145,8 +145,8 @@ CREATE TABLE brew_recipes (
 | `grind_size`      | TEXT    | Kategori: `Espresso` · `Fine` · `Medium-Fine` · `Medium` · `Medium-Coarse` · `Coarse` |
 | `temperature_c`   | INTEGER | Suhu air (°C)                                                                         |
 | `brewing_time_s`  | INTEGER | Target waktu seduh (detik)                                                            |
-| `source`          | TEXT    | Kode provenance (BR001–BR004)                                                         |
-| `is_default`      | INTEGER | `1` = resep umum katalog metode                                                       |
+| `source`          | TEXT    | Kode provenance (`BR0NN` mengikuti nomor resep; `BR005` = Specialty Atlas)            |
+| `is_default`      | INTEGER | `1` = resep default katalog metode **dan** kandidat rekomendasi species × roast       |
 | `steps`           | TEXT    | JSON langkah; tiap item punya `phase`: `prep` \| `brew`                               |
 | `notes`           | TEXT    | Tips kalibrasi rasa & catatan resep                                                   |
 | `video_url`       | TEXT    | Link video YouTube panduan seduh (opsional; v6). Ditampilkan di Detail Resep         |
@@ -238,7 +238,9 @@ CREATE TABLE analysis_defects (
 
 Rekomendasi per analisis. Parameter seduh **tidak diduplikasi** — cukup `primary_recipe_id`.
 
-> `reason` diisi dari **template naratif per konteks species × roast** (`assets/knowledge/reason_templates.json`, 12 key `Species|Roast`) sampai engine ML/LLM menghasilkan rekomendasi adaptif.
+> `reason` diisi dari **template naratif per konteks** (`assets/knowledge/reason_templates.json`): 12 key base `Species|Roast` + 5 key `Species|Roast|Low` untuk narasi Tubruk, sampai engine ML/LLM menghasilkan rekomendasi adaptif. Lookup: `Species|Roast|Quality` → `Species|Roast` → fallback generik (`ReasonTemplateSource.reasonFor`).
+>
+> **Seleksi primary** (Plan E): `RecommendationResolver` memilih resep lewat scoring species → jarak roast terdekat → kecocokan quality → prioritas metode; resep metode Tubruk (`M003`) hanya kandidat bila kualitas analisis `Low`. Roast `Green` tidak menerima rekomendasi (AC-04). Parameter alternatif dibaca saat render dari resep default species analisis untuk `alternative_method_id`.
 
 ```sql
 CREATE TABLE recommendations (
@@ -300,6 +302,7 @@ CREATE TABLE user_brew_recipes (
   temperature_c    INTEGER,
   brewing_time_s   INTEGER,
   steps            TEXT,
+  ingredients      JSONB NOT NULL DEFAULT '[]',
   video_url        TEXT,
   notes            TEXT,
   created_at       TEXT NOT NULL
@@ -316,6 +319,12 @@ Catatan:
   `method_id` hilang (mis. akibat reseed KB; lihat `ON DELETE SET NULL`).
 - `steps` (v6): JSON array, shape sama dengan `brew_recipes.steps`
   (`stepNo`, `phase`, `title`, `description?`, `targetTime?`).
+- `ingredients` (C): jsonb array bahan tambahan di luar kopi —
+  `[{"name","amount?","unit?"}]`, `NOT NULL DEFAULT '[]'`. Berbeda dari
+  `steps` (text + `jsonEncode`): kolom ini dikirim sebagai List mentah dan
+  di-parse toleran (List/jsonb, String JSON lama, atau `null` → kosong).
+  Resep KB tidak memakai kolom ini. Jejak kanonik:
+  `supabase/migrations/0003_recipe_ingredients.sql`.
 - `video_url` (v6): link video YouTube (opsional).
 - Tanpa kolom `source`/`is_default` — saat parse ke entity di-mapping
   tetap: `source='USER'`, `isDefault=false`.
@@ -479,7 +488,13 @@ Sumber seed: `assets/knowledge/brewing_knowledge.json`.
 
 Alur seed: `JSON → KnowledgeBaseSeeder → SQLite`. Seeding hanya berjalan bila `brew_methods` masih kosong (idempoten); naik skema ke v3 menjalankan reseed agar `brew_tools`/`brew_method_tools` terisi. Setelah itu SQLite menjadi satu-satunya sumber query runtime. `video_url` pada resep seed bersifat opsional (v6): saat link diisi di JSON, naikkan `kb_version` untuk memicu reseed.
 
-> **Coverage `kb_version` 1.2 (14 resep):** R001–R003 (seed awal) + R004–R014 — **1 resep default per kombinasi species × roast** untuk 4 species (`Arabica`/`Robusta`/`Liberika`/`Mixed`) × 3 roast (`Light`/`Medium`/`Dark`). Dengan cakupan ini FK `recommendations.primary_recipe_id` selalu bisa dipenuhi untuk hasil analisis ber-roast matang (AC-04: `Green` tidak menerima rekomendasi). Bila `kb_version` asset naik, `KnowledgeBaseSeeder.seedIfEmpty()` melakukan **reseed otomatis** saat database dibuka (DB dev lama terselamatkan tanpa hapus data manual).
+> **Coverage `kb_version` 1.3 (20 resep):** R001–R014 + R015–R020 (AeroPress & Moka Pot, Plan E). Rekomendasi **tidak lagi** dipilih lewat exact match `species × roast`; `RecommendationResolver` melakukan scoring 3 dimensi:
+>
+> 1. kandidat = resep dengan species sama;
+> 2. **Tubruk (`M003`) hanya untuk `quality_profile` analisis `Low`** — biji cacat tinggi paling toleran diseduh tubruk, biji bagus layak metode yang menonjolkan karakter;
+> 3. urutan skor: jarak roast terdekat (`Light` → `Light/Medium` → `Medium` → `Medium/Dark` → `Dark`) → kecocokan quality → prioritas metode (`M004` > `M001` > `M005` > `M002` > `M003`) → `recipe_id`.
+>
+> Konsekuensinya FK `recommendations.primary_recipe_id` selalu bisa dipenuhi untuk hasil analisis ber-roast matang (AC-04: `Green` tidak menerima rekomendasi). Bila `kb_version` asset naik, `KnowledgeBaseSeeder.seedIfEmpty()` melakukan **reseed otomatis** saat database dibuka (DB dev lama terselamatkan tanpa hapus data manual).
 
 ---
 
@@ -491,7 +506,7 @@ Alur seed: `JSON → KnowledgeBaseSeeder → SQLite`. Seeding hanya berjalan bil
 4. `analysis_defects` unik per (`analysis_id`, `defect_class`).
 5. `analyses` dan turunannya dihapus berantai (`ON DELETE CASCADE`).
 6. Nilai enum harus sesuai bagian 11; ditegakkan `CHECK` pada `brew_methods` (`method_type`), `brew_recipes` (`species`, `quality_profile`, `roast_context`, `grind_size`), `analyses` (`species`, `roast`, `quality_profile`), `analysis_defects` (`defect_class`), dan `user_brew_recipes` (`species`, `quality_profile`, `roast_context`, `grind_size`).
-7. `source` wajib terisi (traceability BR001–BR004).
+7. `source` wajib terisi (`BR0NN` / `BR005`, traceability parameter — lihat `ARCHITECTURE_ML.md` Lampiran B).
 8. `user_brew_recipes.method_id` boleh `NULL` (metode "Lainnya", v6); `method_name` wajib terisi. Bila baris `brew_methods` dihapus (reseed KB), referensi ikut `ON DELETE SET NULL` — baris resep user tidak pernah ikut terhapus.
 
 ---

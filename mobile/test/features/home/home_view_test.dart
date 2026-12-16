@@ -142,7 +142,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Riwayat analisis gagal dibaca'), findsOneWidget);
+    expect(find.text('Data Beranda gagal dimuat'), findsOneWidget);
     expect(find.text('Coba lagi'), findsOneWidget);
     expect(find.text('Belum ada analisis tersimpan'), findsNothing);
   });

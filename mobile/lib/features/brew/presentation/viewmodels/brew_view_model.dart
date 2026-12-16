@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../data/repositories/brewing_repository_impl.dart';
 import '../../domain/entities/brew_recipe.dart';
 import '../../domain/entities/coffee_species_preset.dart';
@@ -309,7 +310,7 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
     } catch (e) {
       state = BrewCatalogState(
         isLoading: false,
-        errorMessage: 'Gagal memuat katalog seduh: $e',
+        errorMessage: userMessage(e),
         searchQuery: currentQuery,
         ownership: currentOwnership,
         speciesFilter: currentSpecies,
@@ -397,4 +398,26 @@ final brewUserRecipeByIdProvider = FutureProvider.autoDispose
     .family<BrewRecipe?, String>((ref, id) async {
       final repo = ref.watch(brewingRepositoryProvider);
       return repo.getUserRecipeById(id);
+    });
+
+/// Resep user yang relevan untuk hasil analisis (D-A): species harus sama,
+/// resep dengan `roastContext` persis cocok diurutkan lebih dulu.
+/// Maksimal 3 kartu; kosong = kartu tidak dirender.
+final userRecipeSuggestionsProvider = FutureProvider.autoDispose
+    .family<List<BrewRecipe>, ({String species, String roast})>((ref, query) async {
+      final repo = ref.watch(brewingRepositoryProvider);
+      final recipes = await repo.getUserRecipes();
+      final matches = recipes
+          .where((recipe) => recipe.species == query.species)
+          .toList();
+
+      // Urutan: roast persis cocok dulu, sisanya menyusul (urutan asli
+      // dipertahankan — tidak bergantung pada stabilitas sort).
+      final exact = matches.where(
+        (recipe) => recipe.roastContext == query.roast,
+      );
+      final others = matches.where(
+        (recipe) => recipe.roastContext != query.roast,
+      );
+      return <BrewRecipe>[...exact, ...others].take(3).toList();
     });

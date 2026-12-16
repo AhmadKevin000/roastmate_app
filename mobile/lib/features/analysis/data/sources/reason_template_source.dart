@@ -2,18 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
-/// Path asset template `reason` rekomendasi (12 key `Species|Roast`).
+/// Path asset template `reason` rekomendasi (key `Species|Roast[|Quality]`).
 const String kReasonTemplateAsset = 'assets/knowledge/reason_templates.json';
 
-/// Sumber teks `reason` rekomendasi per konteks species × roast.
+/// Sumber teks `reason` rekomendasi per konteks species × roast × quality.
 ///
 /// Pengganti sementara narasi dari engine ML/LLM: teks statis naratif
 /// Indonesia yang nyambung dengan konteks hasil analisis (keputusan desain,
-/// `docs/plans` — Plan 1 item 2).
+/// `docs/plans` — Plan 1 item 2). Key `Species|Roast|Quality` hanya dipakai
+/// bila metode yang terpilih berbeda dari teks base (mis. Tubruk untuk
+/// kualitas `Low`); selebihnya fallback ke `Species|Roast`.
 class ReasonTemplateSource {
   const ReasonTemplateSource();
 
-  /// Muat seluruh peta key `Species|Roast` → teks.
+  /// Muat seluruh peta key → teks.
   Future<Map<String, String>> loadAll() async {
     final raw = await rootBundle.loadString(kReasonTemplateAsset);
     final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -23,15 +25,20 @@ class ReasonTemplateSource {
     };
   }
 
-  /// Teks `reason` untuk pasangan [species] × [roast].
+  /// Teks `reason` untuk konteks [species] × [roast] × [quality].
   ///
-  /// Fallback generik bila key tak ada (seharusnya tidak pernah terjadi —
-  /// test menjamin 12 key persis).
-  Future<String> reasonFor(String species, String roast) async {
+  /// Urutan lookup: `Species|Roast|Quality` → `Species|Roast` → fallback
+  /// generik.
+  Future<String> reasonFor(
+    String species,
+    String roast, {
+    String? quality,
+  }) async {
     final reasons = await loadAll();
-    return reasons['$species|$roast'] ??
+    return (quality == null ? null : reasons['$species|$roast|$quality']) ??
+        reasons['$species|$roast'] ??
         'Biji $species (${roast.toLowerCase()} roast) paling aman diseduh dengan '
-        'parameter tengah: rasio 1:15, suhu 92 °C, gilingan medium. Haluskan '
-        'gilingan bila cup terasa tipis, kasarkan bila terlalu pahit.';
+            'parameter tengah: rasio 1:15, suhu 92 °C, gilingan medium. Haluskan '
+            'gilingan bila cup terasa tipis, kasarkan bila terlalu pahit.';
   }
 }

@@ -15,6 +15,10 @@ String? resolveMethodId(String methodName) {
 }
 
 const Map<String, List<String>> _keywordToMethodId = {
+  // AeroPress & Moka di atas: subtitle-nya memuat "immersion"/"tekanan" yang
+  // bisa salah cocok ke French Press / tubruk.
+  'M004': ['aeropress', 'aero press'],
+  'M005': ['moka', 'stovetop'],
   'M001': ['v60', 'pour over', 'pour-over', 'drip'],
   'M002': ['french press', 'immersion', 'plunger'],
   'M003': ['tubruk', 'tradisional'],

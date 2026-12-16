@@ -10,8 +10,28 @@ import 'package:go_router/go_router.dart';
 
 import 'package:pbl_sem5/features/result/data/sources/mock_inspection_source.dart';
 import 'package:pbl_sem5/features/result/presentation/widgets/brew_recommendation_card.dart';
+import 'package:pbl_sem5/shared/models/analysis_result.dart';
 
-Widget _app() => MaterialApp.router(
+/// Hasil uji dengan metode alternatif yang tidak ada di katalog KB
+/// (CTA "Detail Resep Belum Tersedia").
+final _unknownMethodResult = mockInspectionResult.copyWith(
+  alternatives: <AlternativeMethod>[
+    AlternativeMethod(
+      title: 'Cold Brew (12 Jam)',
+      description: 'Rasio 1:8 · 12:00 · Body ringan & manis',
+      ratio: '1:8',
+      ratioSub: '100g : 800ml air',
+      tempC: 'Suhu Ruang',
+      tempCSub: '',
+      grind: 'Coarse',
+      grindSub: '',
+      targetTime: '12:00',
+      targetTimeSub: '',
+    ),
+  ],
+);
+
+Widget _app({InspectionResult? result}) => MaterialApp.router(
   routerConfig: GoRouter(
     initialLocation: '/result/1',
     routes: <RouteBase>[
@@ -19,7 +39,9 @@ Widget _app() => MaterialApp.router(
         path: '/result/:analysisId',
         builder: (context, state) => Scaffold(
           body: SingleChildScrollView(
-            child: BrewRecommendationCard(result: mockInspectionResult),
+            child: BrewRecommendationCard(
+              result: result ?? mockInspectionResult,
+            ),
           ),
         ),
       ),
@@ -107,10 +129,10 @@ void main() {
   testWidgets('CTA tab alternatif tanpa resep katalog dinonaktifkan', (
     tester,
   ) async {
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(_app(result: _unknownMethodResult));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Aeropress'));
+    await tester.tap(find.text('Cold Brew'));
     await tester.pumpAndSettle();
 
     final cta = find.text('Detail Resep Belum Tersedia');

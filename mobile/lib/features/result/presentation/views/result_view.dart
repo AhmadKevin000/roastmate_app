@@ -11,6 +11,7 @@ import '../viewmodels/result_view_model.dart';
 import '../widgets/inspection_header.dart';
 import '../widgets/quality_score_card.dart';
 import '../widgets/brew_recommendation_card.dart';
+import '../widgets/user_recipe_suggestion_card.dart';
 import '../widgets/personal_rating_card.dart';
 import '../widgets/visual_evidence_card.dart';
 import '../widgets/disclaimer_banner.dart';
@@ -227,6 +228,10 @@ class _InspectionDetailScreenState
                           ],
                         ),
                       ),
+                    if (result.roast.toLowerCase() != 'green') ...[
+                      const SizedBox(height: RoastmateSpacing.xl),
+                      UserRecipeSuggestionCard(result: result),
+                    ],
                     const SizedBox(height: RoastmateSpacing.xl),
                     _SummaryCard(text: detail.summaryText),
                     const SizedBox(height: RoastmateSpacing.xl),

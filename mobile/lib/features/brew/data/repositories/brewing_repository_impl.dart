@@ -117,23 +117,6 @@ class BrewingRepositoryImpl implements BrewingRepository {
   }
 
   @override
-  Future<BrewRecipe?> findDefaultRecipe({
-    required String species,
-    required String roastContext,
-  }) async {
-    final db = await _db;
-    final rows = await db.query(
-      'brew_recipes',
-      where: 'species = ? AND roast_context = ? AND is_default = 1',
-      whereArgs: [species, roastContext],
-      limit: 1,
-    );
-
-    if (rows.isEmpty) return null;
-    return _parseRecipe(rows.first);
-  }
-
-  @override
   Future<List<BrewTool>> getAllTools() async {
     final db = await _db;
     final rows = await db.query(
@@ -234,6 +217,11 @@ class BrewingRepositoryImpl implements BrewingRepository {
       'steps': recipe.steps.isEmpty
           ? null
           : jsonEncode(_stepsToJson(recipe.steps)),
+      // Kolom jsonb: kirim List mentah (PostgREST encode sendiri), bukan
+      // string JSON seperti `steps` yang bertipe text.
+      'ingredients': recipe.ingredients
+          .map((ingredient) => ingredient.toJson())
+          .toList(),
       'video_url': recipe.videoUrl,
       'notes': recipe.notes,
     };
@@ -312,6 +300,7 @@ class BrewingRepositoryImpl implements BrewingRepository {
       steps: _parseSteps(row['steps'] as String?),
       notes: row['notes'] as String?,
       videoUrl: row['video_url'] as String?,
+      ingredients: RecipeIngredient.listFromJson(row['ingredients']),
     );
   }
 

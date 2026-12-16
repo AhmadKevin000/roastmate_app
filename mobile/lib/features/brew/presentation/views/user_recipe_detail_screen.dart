@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/theme/roastmate_colors.dart';
 import '../../../../core/theme/roastmate_radius.dart';
 import '../../../../core/theme/roastmate_spacing.dart';
@@ -11,6 +12,7 @@ import '../../domain/entities/brew_recipe.dart';
 import '../viewmodels/brew_view_model.dart';
 import '../widgets/brew_metric_tile.dart';
 import '../widgets/brewing_step_list.dart';
+import '../widgets/ingredient_list.dart';
 import '../widgets/recipe_video_card.dart';
 import '../widgets/species_badge.dart';
 import '../widgets/tasting_notes_card.dart';
@@ -35,11 +37,9 @@ class UserRecipeDetailScreen extends ConsumerWidget {
         loading: () => const Center(
           child: CircularProgressIndicator(color: RoastmateColors.primary),
         ),
-        error: (e, _) =>
-            _buildNotFound(context, message: 'Gagal memuat resep: $e'),
-        data: (recipe) => recipe == null
-            ? _buildNotFound(context)
-            : _buildContent(recipe),
+        error: (e, _) => _buildNotFound(context, message: userMessage(e)),
+        data: (recipe) =>
+            recipe == null ? _buildNotFound(context) : _buildContent(recipe),
       ),
     );
   }
@@ -176,6 +176,10 @@ class UserRecipeDetailScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (recipe.ingredients.isNotEmpty) ...[
+                  const SizedBox(height: RoastmateSpacing.xl),
+                  IngredientList(ingredients: recipe.ingredients),
+                ],
                 if (recipe.brewSteps.isNotEmpty) ...[
                   const SizedBox(height: RoastmateSpacing.xl),
                   BrewingStepList(steps: recipe.brewSteps),

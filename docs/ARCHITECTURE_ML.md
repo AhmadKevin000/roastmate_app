@@ -223,11 +223,11 @@ Peran:
 - `brew_methods` — metadata metode, **tidak** menyimpan parameter seduh.
 - `brew_recipes` — pemilik seluruh parameter seduh: `dose_g`, `water_volume_ml`, `grind_size`, `temperature_c`, `brewing_time_s`, `source`, `is_default`, `steps` (JSON), `notes`.
 
-Contoh metode: `M001 V60 pour_over` · `M002 French Press immersion` · `M003 AeroPress hybrid` · `M004 Moka Pot pressure` · `M005 Kopi Tubruk immersion`.
+Contoh metode: `M001 V60 pour_over` · `M002 French Press immersion` · `M003 Kopi Tubruk immersion` · `M004 AeroPress hybrid` · `M005 Moka Pot pressure`.
 
 ### Aturan
 - Parameter seduh **hanya ada di `brew_recipes`**. Tidak diduplikasi di `brew_methods`.
-- Nilai parameter **harus** berasal/diturunkan secara terdokumentasi dari sumber (BR001–BR004). Jangan mengarang parameter.
+- Nilai parameter **harus** berasal/diturunkan secara terdokumentasi dari sumber (BR001–BR005). Jangan mengarang parameter.
 - Katalog metode menampilkan parameter dari resep `is_default = 1`.
 - Langkah disimpan di `steps` JSON; tiap item punya `phase` (`prep` = persiapan & alat, `brew` = langkah seduh). Tips rasa disimpan di `notes`.
 - Rasio **tidak disimpan**; dihitung `water_volume_ml / dose_g`.
@@ -441,3 +441,4 @@ Catatan: lampiran ini jembatan sementara. Saat `dataset_registry.csv` dibuat, UR
 | BR002 | BrewSpec | https://brewspec.coffee/ |
 | BR003 | Coffee Master Recipes | https://coffeemaster.app/recipes |
 | BR004 | afrians19/coffee-app | https://github.com/afrians19/coffee-app |
+| BR005 | Specialty Atlas | https://specialtyatlas.com/brew/recipes/ |

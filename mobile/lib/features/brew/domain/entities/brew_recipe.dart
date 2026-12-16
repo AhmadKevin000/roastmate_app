@@ -5,6 +5,8 @@
 /// diganti oleh `BrewingRepository` (SQLite) nanti, UI tidak perlu berubah.
 library;
 
+import 'dart:convert';
+
 import 'brew_tool.dart';
 import '../../../../shared/utils/brew_label_helpers.dart';
 
@@ -74,6 +76,73 @@ class BrewStep {
   });
 }
 
+/// Bahan tambahan pada resep user (kolom `user_brew_recipes.ingredients`).
+///
+/// Bentuk JSON: `{"name": "Susu UHT", "amount": 150, "unit": "ml"}`.
+/// `amount`/`unit` opsional — bahan tanpa takaran tetap valid
+/// (mis. "Kayu manis").
+class RecipeIngredient {
+  const RecipeIngredient({required this.name, this.amount, this.unit});
+
+  final String name;
+  final double? amount;
+  final String? unit;
+
+  factory RecipeIngredient.fromJson(Map<String, dynamic> json) {
+    final rawAmount = json['amount'];
+    final rawUnit = (json['unit'] as String?)?.trim();
+    return RecipeIngredient(
+      name: (json['name'] as String? ?? '').trim(),
+      amount: rawAmount is num ? rawAmount.toDouble() : null,
+      unit: (rawUnit == null || rawUnit.isEmpty) ? null : rawUnit,
+    );
+  }
+
+  /// Bentuk kolom jsonb — dikirim sebagai List, bukan string JSON
+  /// (berbeda dari `steps` yang bertipe text).
+  Map<String, Object?> toJson() => <String, Object?>{
+    'name': name,
+    if (amount != null) 'amount': amount,
+    if (unit != null) 'unit': unit,
+  };
+
+  /// Toleran terhadap data lama: List (jsonb), String JSON, atau null.
+  /// Entri tanpa nama dibuang.
+  static List<RecipeIngredient> listFromJson(Object? raw) {
+    final decoded = raw is String ? _tryDecode(raw) : raw;
+    if (decoded is! List) return const [];
+    final ingredients = <RecipeIngredient>[];
+    for (final entry in decoded) {
+      if (entry is! Map) continue;
+      final ingredient = RecipeIngredient.fromJson(
+        Map<String, dynamic>.from(entry),
+      );
+      if (ingredient.name.isEmpty) continue;
+      ingredients.add(ingredient);
+    }
+    return ingredients;
+  }
+
+  static Object? _tryDecode(String raw) {
+    if (raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Label siap tampil: "Susu UHT 150 ml", "Gula 1.5 sdm", "Kayu manis".
+  String get label {
+    if (name.isEmpty || amount == null) return name;
+    final number = amount! % 1 == 0
+        ? amount!.toStringAsFixed(0)
+        : amount!.toString();
+    final unitPart = unit == null ? '' : ' $unit';
+    return '$name $number$unitPart';
+  }
+}
+
 /// Resep seduh — pemilik seluruh parameter seduh (D-10).
 class BrewRecipe {
   final String recipeId;
@@ -106,6 +175,9 @@ class BrewRecipe {
   final List<BrewStep> steps;
   final String? notes;
 
+  /// Bahan tambahan resep user (C). KB selalu kosong.
+  final List<RecipeIngredient> ingredients;
+
   /// Deskriptor rasa singkat untuk hero Detail Resep (presentasi).
   final String flavorProfile;
 
@@ -130,6 +202,7 @@ class BrewRecipe {
     this.isDefault = false,
     this.steps = const [],
     this.notes,
+    this.ingredients = const [],
     this.flavorProfile = '',
     this.pourLabel = '',
   });
