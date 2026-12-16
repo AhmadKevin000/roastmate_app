@@ -41,7 +41,11 @@ const BatchSummary _kSummary = BatchSummary(
 
 /// Kamera palsu: selalu mengembalikan satu file tanpa menyentuh plugin.
 class _FakeCameraViewModel extends CameraViewModel {
-  _FakeCameraViewModel(this.file);
+  _FakeCameraViewModel(this.file) {
+    // Kamera palsu langsung "siap" — guard entry layar scan hanya menerima
+    // shutter saat kamera tidak sedang init.
+    state = const CameraState(isInitialized: true, isLoading: false);
+  }
 
   final XFile file;
 
@@ -63,6 +67,9 @@ class _FakePipeline implements InferencePipeline {
   Future<BatchSummary> analyze(String imagePath) async => _kSummary;
 
   @override
+  Future<void> warmUp() async {}
+
+  @override
   Future<void> dispose() async {}
 }
 
@@ -73,6 +80,9 @@ class _EmptyPipeline implements InferencePipeline {
   @override
   Future<BatchSummary> analyze(String imagePath) async =>
       throw const NoBeansDetectedException();
+
+  @override
+  Future<void> warmUp() async {}
 
   @override
   Future<void> dispose() async {}

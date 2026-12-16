@@ -42,310 +42,318 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     final cameraState = ref.watch(cameraViewModelProvider);
     final cameraVM = ref.read(cameraViewModelProvider.notifier);
 
-    return Scaffold(
-      backgroundColor: RoastmateColors.background,
-      appBar: const RoastmateAppBar(title: 'Scan Biji Kopi'),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: RoastmateColors.surfaceInverse,
-                  borderRadius: BorderRadius.circular(32),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    // Area Pemindaian Kamera (Viewfinder + Overlay)
-                    Expanded(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // 1. Tampilan Kamera Asli (CameraPreview) atau Placeholder Latar Belakang
-                          Positioned.fill(
-                            child: _CameraLivePreview(state: cameraState),
-                          ),
-
-                          // 2. Baris Tombol Atas (Close, Batch Pill, Light)
-                          Positioned(
-                            top: 16,
-                            left: 16,
-                            right: 16,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                // Tombol Close (X)
-                                _IconButtonCircle(
-                                  icon: Icons.close,
-                                  onTap: () {
-                                    if (context.canPop()) {
-                                      context.pop();
-                                    }
-                                  },
-                                ),
-
-                                // Badge "Scan Batch Kopi"
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF2C231E,
-                                    ).withValues(alpha: 0.75),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: const BoxDecoration(
-                                          color: Color(0xFF4ADE80),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Scan Batch Kopi',
-                                        style: RoastmateText.labelMd.copyWith(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Tombol Lightbulb / Lampu Pencerah
-                                _IconButtonCircle(
-                                  icon: cameraState.isLightOn
-                                      ? Icons.lightbulb
-                                      : Icons.lightbulb_outline,
-                                  iconColor: cameraState.isLightOn
-                                      ? const Color(0xFFFDE047)
-                                      : Colors.white,
-                                  onTap: () => cameraVM.toggleLight(),
-                                ),
-                              ],
+    // Back diblok selama analisis berjalan: keluar di tengah jalan membuat
+    // hasil analisis dibuang diam-diam dan kamera tidak kembali bersih.
+    return PopScope(
+      canPop: !_isAnalyzing,
+      child: Scaffold(
+        backgroundColor: RoastmateColors.background,
+        appBar: const RoastmateAppBar(title: 'Scan Biji Kopi'),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: RoastmateColors.surfaceInverse,
+                    borderRadius: BorderRadius.circular(32),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      // Area Pemindaian Kamera (Viewfinder + Overlay)
+                      Expanded(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // 1. Tampilan Kamera Asli (CameraPreview) atau Placeholder Latar Belakang
+                            Positioned.fill(
+                              child: _CameraLivePreview(state: cameraState),
                             ),
-                          ),
 
-                          // 3. Petunjuk & Indikator Pencahayaan (Di Atas Frame Kotak)
-                          Positioned(
-                            top: 72,
-                            child: Column(
-                              children: [
-                                // Teks Instruksi: "Arahkan kamera ke biji kopi..."
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF231B17,
-                                    ).withValues(alpha: 0.8),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.crop_free_rounded,
-                                        color: Colors.white70,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Arahkan kamera ke biji kopi yang terlihat',
-                                        style: RoastmateText.bodySm.copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                const SizedBox(height: 8),
-
-                                // Badge Indikator "Pencahayaan Baik"
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF166534,
-                                    ).withValues(alpha: 0.65),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: const Color(
-                                        0xFF22C55E,
-                                      ).withValues(alpha: 0.5),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.check_circle_outline_rounded,
-                                        color: Color(0xFF86EFAC),
-                                        size: 15,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Pencahayaan Baik',
-                                        style: RoastmateText.bodySm.copyWith(
-                                          color: const Color(0xFF86EFAC),
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // 4. Frame Area Pemindaian (Cutout Siku Putih & Target Circle)
-                          Center(
-                            child: Container(
-                              width: 260,
-                              height: 260,
-                              margin: const EdgeInsets.only(top: 10),
-                              child: Stack(
+                            // 2. Baris Tombol Atas (Close, Batch Pill, Light)
+                            Positioned(
+                              top: 16,
+                              left: 16,
+                              right: 16,
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  // Siku-siku Putih di 4 Sudut Viewfinder
-                                  Positioned.fill(
-                                    child: CustomPaint(
-                                      painter: ViewfinderCornerPainter(),
+                                  // Tombol Close (X)
+                                  _IconButtonCircle(
+                                    icon: Icons.close,
+                                    onTap: () {
+                                      if (context.canPop()) {
+                                        context.pop();
+                                      }
+                                    },
+                                  ),
+
+                                  // Badge "Scan Batch Kopi"
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF2C231E,
+                                      ).withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: const BoxDecoration(
+                                            color: Color(0xFF4ADE80),
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Scan Batch Kopi',
+                                          style: RoastmateText.labelMd.copyWith(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
 
-                                  // Dotted Target Circle di Tengah
-                                  Center(
-                                    child: CustomPaint(
-                                      size: const Size(60, 60),
-                                      painter: TargetReticlePainter(),
+                                  // Tombol Lightbulb / Lampu Pencerah
+                                  _IconButtonCircle(
+                                    icon: cameraState.isLightOn
+                                        ? Icons.lightbulb
+                                        : Icons.lightbulb_outline,
+                                    iconColor: cameraState.isLightOn
+                                        ? const Color(0xFFFDE047)
+                                        : Colors.white,
+                                    onTap: () => cameraVM.toggleLight(),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // 3. Petunjuk & Indikator Pencahayaan (Di Atas Frame Kotak)
+                            Positioned(
+                              top: 72,
+                              child: Column(
+                                children: [
+                                  // Teks Instruksi: "Arahkan kamera ke biji kopi..."
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF231B17,
+                                      ).withValues(alpha: 0.8),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.crop_free_rounded,
+                                          color: Colors.white70,
+                                          size: 16,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Arahkan kamera ke biji kopi yang terlihat',
+                                          style: RoastmateText.bodySm.copyWith(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
 
-                                  // Highlight Spot Transparan (Detail visual dari gambar)
-                                  Positioned(
-                                    top: 75,
-                                    left: 75,
-                                    child: Container(
-                                      width: 44,
-                                      height: 32,
-                                      decoration: BoxDecoration(
+                                  const SizedBox(height: 8),
+
+                                  // Badge Indikator "Pencahayaan Baik"
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF166534,
+                                      ).withValues(alpha: 0.65),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
                                         color: const Color(
-                                          0xFFEAB308,
-                                        ).withValues(alpha: 0.25),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
+                                          0xFF22C55E,
+                                        ).withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.check_circle_outline_rounded,
+                                          color: Color(0xFF86EFAC),
+                                          size: 15,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Pencahayaan Baik',
+                                          style: RoastmateText.bodySm.copyWith(
+                                            color: const Color(0xFF86EFAC),
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            // 4. Frame Area Pemindaian (Cutout Siku Putih & Target Circle)
+                            Center(
+                              child: Container(
+                                width: 260,
+                                height: 260,
+                                margin: const EdgeInsets.only(top: 10),
+                                child: Stack(
+                                  children: [
+                                    // Siku-siku Putih di 4 Sudut Viewfinder
+                                    Positioned.fill(
+                                      child: CustomPaint(
+                                        painter: ViewfinderCornerPainter(),
+                                      ),
+                                    ),
+
+                                    // Dotted Target Circle di Tengah
+                                    Center(
+                                      child: CustomPaint(
+                                        size: const Size(60, 60),
+                                        painter: TargetReticlePainter(),
+                                      ),
+                                    ),
+
+                                    // Highlight Spot Transparan (Detail visual dari gambar)
+                                    Positioned(
+                                      top: 75,
+                                      left: 75,
+                                      child: Container(
+                                        width: 44,
+                                        height: 32,
+                                        decoration: BoxDecoration(
                                           color: const Color(
                                             0xFFEAB308,
-                                          ).withValues(alpha: 0.4),
+                                          ).withValues(alpha: 0.25),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(
+                                              0xFFEAB308,
+                                            ).withValues(alpha: 0.4),
+                                          ),
                                         ),
-                                      ),
-                                      child: Align(
-                                        alignment: Alignment.topRight,
-                                        child: Container(
-                                          width: 5,
-                                          height: 5,
-                                          margin: const EdgeInsets.all(4),
-                                          decoration: const BoxDecoration(
-                                            color: Color(0xFFEAB308),
-                                            shape: BoxShape.circle,
+                                        child: Align(
+                                          alignment: Alignment.topRight,
+                                          child: Container(
+                                            width: 5,
+                                            height: 5,
+                                            margin: const EdgeInsets.all(4),
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFFEAB308),
+                                              shape: BoxShape.circle,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-
-                          // 5. Teks Instruksi Bawah Viewfinder: "Tidak perlu menata..."
-                          Positioned(
-                            bottom: 24,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF231B17,
-                                ).withValues(alpha: 0.8),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.15),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.grain,
-                                    color: Color(0xFFD4C8BE),
-                                    size: 16,
+                            ),
+
+                            // 5. Teks Instruksi Bawah Viewfinder: "Tidak perlu menata..."
+                            Positioned(
+                              bottom: 24,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFF231B17,
+                                  ).withValues(alpha: 0.8),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.15),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Tidak perlu menata satu per satu biji',
-                                    style: RoastmateText.bodySm.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w500,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.grain,
+                                      color: Color(0xFFD4C8BE),
+                                      size: 16,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Tidak perlu menata satu per satu biji',
+                                      style: RoastmateText.bodySm.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
 
-                    // Panel Kontrol Bawah (Bottom Controls Panel)
-                    _BottomControlPanel(
-                      state: cameraState,
-                      onZoomChanged: (zoom) => cameraVM.setZoom(zoom),
-                      onFlashToggled: () => cameraVM.toggleFlash(),
-                      onShutterPressed: () => _analyzeAndOpenResult(),
-                    ),
-                  ],
+                      // Panel Kontrol Bawah (Bottom Controls Panel)
+                      _BottomControlPanel(
+                        state: cameraState,
+                        onZoomChanged: (zoom) => cameraVM.setZoom(zoom),
+                        onFlashToggled: () => cameraVM.toggleFlash(),
+                        onShutterPressed: () => _analyzeAndOpenResult(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (_isAnalyzing) const Positioned.fill(child: AnalyzingOverlay()),
-        ],
+            if (_isAnalyzing) const Positioned.fill(child: AnalyzingOverlay()),
+          ],
+        ),
       ),
     );
   }
@@ -353,6 +361,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
   /// Alur shutter: foto → inference on-device → upload Cloudinary →
   /// RPC `save_analysis` → Detail Inspeksi. RPC gagal masuk antrean offline.
   Future<void> _analyzeAndOpenResult() async {
+    final cameraState = ref.read(cameraViewModelProvider);
+    if (_isAnalyzing || cameraState.isLoading) return;
     final cameraVM = ref.read(cameraViewModelProvider.notifier);
     final image = await cameraVM.takePicture();
     if (!mounted) return;
@@ -471,7 +481,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-    await ref.read(cameraViewModelProvider.notifier).initCamera();
+    // Idempoten: resumePreview meng-init ulang hanya bila controller sudah
+    // dilepas; initCamera punya guard anti double-init sendiri.
+    await ref.read(cameraViewModelProvider.notifier).resumePreview();
   }
 }
 
