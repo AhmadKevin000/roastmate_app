@@ -17,7 +17,8 @@ const int kQualityWorkingSize = 512; // long edge untuk metrik
 const double kMinSharpness = 100.0; // variance of Laplacian, 0..255
 const double kMinMeanLuminance = 50.0;
 const double kMaxClippedRatio = 0.40; // piksel dengan luminance <10 atau >245
-const int kMinBeansForAnalysis = 10;
+const int kMinBeansForAnalysis =
+    5; // 8 Des 2026: dikurangi dari 10 (masukan dosen)
 
 /// Hasil pemeriksaan kualitas satu foto.
 class ImageQualityReport {
@@ -93,7 +94,8 @@ ImageQualityReport checkImageQuality(img.Image source) {
   for (var y = 1; y < work.height - 1; y++) {
     for (var x = 1; x < work.width - 1; x++) {
       final i = y * work.width + x;
-      final r = 4 * lum[i] -
+      final r =
+          4 * lum[i] -
           lum[i - 1] -
           lum[i + 1] -
           lum[i - work.width] -

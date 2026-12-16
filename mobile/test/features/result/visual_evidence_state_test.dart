@@ -1,5 +1,6 @@
-// Uji state foto bukti visual F8: pesan beda untuk upload gagal vs load gagal,
-// overlay hanya saat foto benar-benar tampil, legend tetap muncul.
+// Uji state foto bukti visual F8: pesan beda untuk upload gagal vs load gagal.
+// 8 Des 2026: bukti visual kini hanya foto potret tanpa anotasi (masukan dosen)
+// — bounding box, legend, dan ringkasan deteksi dihapus dari kartu.
 
 import 'dart:convert';
 import 'dart:io';
@@ -7,7 +8,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:pbl_sem5/features/result/presentation/widgets/bean_overlay_painter.dart';
 import 'package:pbl_sem5/features/result/presentation/widgets/visual_evidence_card.dart';
 import 'package:pbl_sem5/shared/models/analysis_result.dart';
 
@@ -46,43 +46,38 @@ Widget _app(String? imagePath) {
   );
 }
 
-bool _hasOverlay(WidgetTester tester) {
-  return tester
-      .widgetList<CustomPaint>(find.byType(CustomPaint))
-      .any((widget) => widget.painter is BeanOverlayPainter);
-}
-
 void main() {
-  testWidgets('foto tidak ada → pesan upload gagal, tanpa overlay', (
+  testWidgets('foto tidak ada → pesan upload gagal, tanpa anotasi', (
     tester,
   ) async {
     await tester.pumpWidget(_app(null));
     await tester.pumpAndSettle();
 
     expect(find.text('Foto gagal diunggah ke cloud'), findsOneWidget);
-    expect(_hasOverlay(tester), isFalse);
-    expect(
-      find.text('28 biji terdeteksi · anotasi tidak dapat ditampilkan'),
-      findsOneWidget,
-    );
+    // Ringkasan deteksi & legend tidak boleh tampil lagi di kartu.
+    expect(find.text('28 biji terdeteksi'), findsNothing);
+    expect(find.text('Normal (26)'), findsNothing);
+    expect(find.text('Quaker (1)'), findsNothing);
+    expect(find.text('Broken (1)'), findsNothing);
   });
 
-  testWidgets('foto gagal dimuat → pesan load gagal, tanpa overlay', (
+  testWidgets('foto gagal dimuat → pesan load gagal, tanpa anotasi', (
     tester,
   ) async {
     await tester.pumpWidget(_app('https://invalid.example/x.jpg'));
     await tester.pumpAndSettle();
 
     expect(find.text('Foto tidak bisa dimuat'), findsOneWidget);
-    expect(_hasOverlay(tester), isFalse);
+    expect(find.text('28 biji terdeteksi'), findsNothing);
+    expect(find.text('Normal (26)'), findsNothing);
   });
 
   testWidgets(
-    'foto normal → overlay tampil dan ringkasan defect muncul',
+    'foto normal → hanya foto, tanpa overlay/legend/ringkasan',
     (tester) async {
       // SKIP: decode PNG via Image.file + ImageStream listener menggantung
       // di host macOS (native assets conflict saat flutter test paralel).
-      // Verifikasi overlay di atas biji dilakukan manual di device (F8).
+      // Verifikasi tampilan dilakukan manual di device (F8).
       final dir = await Directory.systemTemp.createTemp('roastmate_f8');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/bean.png');
@@ -101,22 +96,14 @@ void main() {
         return;
       }
 
-      expect(_hasOverlay(tester), isTrue);
       expect(find.text('Foto tidak bisa dimuat'), findsNothing);
-      expect(
-        find.text('28 biji terdeteksi · 1 quaker · 1 broken'),
-        findsOneWidget,
-      );
+      expect(find.text('28 biji terdeteksi'), findsNothing);
+      expect(find.text('Normal (26)'), findsNothing);
+      expect(find.text('Quaker (1)'), findsNothing);
+      expect(find.text('Broken (1)'), findsNothing);
+      // Fitur zoom tetap ada.
+      expect(find.text('Ketuk perbesar'), findsOneWidget);
     },
     skip: true, // image decode hang di host macOS — verifikasi manual di device
   );
-
-  testWidgets('legend tetap tampil saat foto tidak tersedia', (tester) async {
-    await tester.pumpWidget(_app(null));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Normal (26)'), findsOneWidget);
-    expect(find.text('Quaker (1)'), findsOneWidget);
-    expect(find.text('Broken (1)'), findsOneWidget);
-  });
 }
