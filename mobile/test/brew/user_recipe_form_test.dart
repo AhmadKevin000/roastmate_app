@@ -42,10 +42,15 @@ Future<Database> openInMemory() async {
   );
 }
 
-Widget _app(Database db, {String initial = '/brewing/new'}) {
+Widget _app(
+  Database db, {
+  String initial = '/brewing/new',
+  FakeCloudDataClient? cloud,
+  BrewRecipe? initialRecipe,
+}) {
   final repo = BrewingRepositoryImpl(
     database: db,
-    cloudClient: FakeCloudDataClient(),
+    cloudClient: cloud ?? FakeCloudDataClient(),
   );
   return ProviderScope(
     overrides: [
@@ -61,7 +66,8 @@ Widget _app(Database db, {String initial = '/brewing/new'}) {
           ),
           GoRoute(
             path: '/brewing/new',
-            builder: (context, state) => const UserRecipeFormScreen(),
+            builder: (context, state) =>
+                UserRecipeFormScreen(initialRecipe: initialRecipe),
           ),
         ],
       ),
@@ -258,5 +264,134 @@ void main() {
 
     expect(find.text('Nama metode wajib diisi'), findsOneWidget);
     expect(find.text('Katalog Metode Seduh'), findsNothing);
+  });
+
+  // C: bahan tambahan dinamis — tambah, isi, simpan sebagai List jsonb.
+  testWidgets('bahan tambahan: tambah baris, tersimpan sebagai List',
+      (tester) async {
+    _useTallView(tester);
+    final cloud = FakeCloudDataClient();
+    await tester.pumpWidget(_app(db, initial: '/brewing', cloud: cloud));
+    await settle(tester);
+
+    await tester.tap(find.text('Kustomisasi'));
+    await settle(tester);
+
+    expect(find.text('Bahan Tambahan (opsional)'), findsOneWidget);
+    await tester.tap(find.text('Tambah Bahan'));
+    await settle(tester);
+    expect(find.text('Bahan 1'), findsOneWidget);
+    expect(find.text('Nama bahan'), findsOneWidget);
+
+    await tester.tap(find.text('Tambah Bahan'));
+    await settle(tester);
+    expect(find.text('Bahan 2'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, 'Kopi Susu');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama bahan').first,
+      'Susu UHT',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Jumlah (opsional)').first,
+      '150',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Satuan (opsional)').first,
+      'ml',
+    );
+    // Baris kedua: koma desimal harus jadi titik.
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama bahan').last,
+      'Gula Aren',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Jumlah (opsional)').last,
+      '1,5',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Satuan (opsional)').last,
+      'sdm',
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Simpan Resep'));
+    await tester.pump();
+    await tester.tap(find.text('Simpan Resep'));
+    await settle(tester);
+
+    final rows = cloud.tables['user_brew_recipes']!;
+    expect(rows, hasLength(1));
+    final ingredients = rows.single['ingredients'] as List;
+    expect(ingredients, hasLength(2));
+    expect(ingredients[0], {
+      'name': 'Susu UHT',
+      'amount': 150.0,
+      'unit': 'ml',
+    });
+    expect((ingredients[1] as Map)['amount'], 1.5);
+    expect((ingredients[1] as Map)['name'], 'Gula Aren');
+  });
+
+  testWidgets('baris bahan tanpa nama diabaikan & bisa dihapus',
+      (tester) async {
+    _useTallView(tester);
+    await tester.pumpWidget(_app(db));
+    await settle(tester);
+
+    await tester.tap(find.text('Tambah Bahan'));
+    await settle(tester);
+    expect(find.text('Bahan 1'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_outline).last);
+    await settle(tester);
+    expect(find.text('Bahan 1'), findsNothing);
+    expect(find.text('Tambah Bahan'), findsOneWidget);
+  });
+
+  testWidgets('mode edit → bahan lama ter-prefill', (tester) async {
+    _useTallView(tester);
+    await tester.pumpWidget(
+      _app(
+        db,
+        initialRecipe: BrewRecipe(
+          recipeId: 'U1',
+          name: 'Kopi Susu',
+          methodId: 'M001',
+          methodName: 'V60 / Pour Over',
+          species: 'Arabica',
+          qualityProfile: 'High',
+          roastContext: 'Light',
+          source: 'USER',
+          ingredients: const [
+            RecipeIngredient(name: 'Susu UHT', amount: 150, unit: 'ml'),
+            RecipeIngredient(name: 'Kayu Manis'),
+          ],
+        ),
+      ),
+    );
+    await settle(tester);
+
+    expect(find.text('Bahan 1'), findsOneWidget);
+    expect(find.text('Bahan 2'), findsOneWidget);
+
+    String? textOf(Finder finder) =>
+        tester.widget<TextFormField>(finder).controller?.text;
+    expect(
+      textOf(find.widgetWithText(TextFormField, 'Nama bahan').first),
+      'Susu UHT',
+    );
+    expect(
+      textOf(find.widgetWithText(TextFormField, 'Jumlah (opsional)').first),
+      '150',
+    );
+    expect(
+      textOf(find.widgetWithText(TextFormField, 'Satuan (opsional)').first),
+      'ml',
+    );
+    expect(
+      textOf(find.widgetWithText(TextFormField, 'Nama bahan').last),
+      'Kayu Manis',
+    );
   });
 }
