@@ -187,4 +187,80 @@ void main() {
     );
     expect(await repo.getUserRecipes(), isEmpty);
   });
+
+  test('ingredients dikirim sebagai List (jsonb) & roundtrip', () async {
+    await repo.insertUserRecipe(BrewRecipe(
+      recipeId: '',
+      name: 'Kopi Susu',
+      methodId: 'M001',
+      methodName: 'V60 / Pour Over',
+      species: 'Arabica',
+      qualityProfile: 'High',
+      roastContext: 'Light',
+      source: 'USER',
+      ingredients: const [
+        RecipeIngredient(name: 'Susu UHT', amount: 150, unit: 'ml'),
+        RecipeIngredient(name: 'Gula Aren', amount: 1.5, unit: 'sdm'),
+        RecipeIngredient(name: 'Kayu Manis'),
+      ],
+    ));
+
+    final raw = cloud.tables['user_brew_recipes']!.single['ingredients'];
+    expect(raw, isA<List>(), reason: 'jsonb → List mentah, bukan jsonEncode');
+    expect((raw as List).first, {
+      'name': 'Susu UHT',
+      'amount': 150.0,
+      'unit': 'ml',
+    });
+
+    final saved = (await repo.getUserRecipes()).single;
+    expect(saved.ingredients, hasLength(3));
+    expect(saved.ingredients[0].name, 'Susu UHT');
+    expect(saved.ingredients[1].label, 'Gula Aren 1.5 sdm');
+    expect(saved.ingredients[2].amount, isNull);
+    expect(saved.ingredients[2].unit, isNull);
+  });
+
+  test('tanpa bahan → kolom ingredients tetap [] (bukan null)', () async {
+    await repo.insertUserRecipe(fixtureRecipe());
+
+    final raw = cloud.tables['user_brew_recipes']!.single['ingredients'];
+    expect(raw, isA<List>());
+    expect(raw as List, isEmpty);
+    expect((await repo.getUserRecipes()).single.ingredients, isEmpty);
+  });
+
+  test('data lama: ingredients String JSON / null tetap terbaca', () async {
+    cloud.tables['user_brew_recipes'] = [
+      {
+        'recipe_id': 'U-legacy',
+        'name': 'Legacy JSON',
+        'method_id': 'M001',
+        'method_name': 'V60 / Pour Over',
+        'species': 'Arabica',
+        'quality_profile': 'High',
+        'roast_context': 'Light',
+        'steps': null,
+        'ingredients': '[{"name":"Susu","amount":100,"unit":"ml"}]',
+        'created_at': '2026-03-12T10:00:00',
+      },
+      {
+        'recipe_id': 'U-null',
+        'name': 'Legacy Null',
+        'method_id': 'M001',
+        'method_name': 'V60 / Pour Over',
+        'species': 'Robusta',
+        'quality_profile': 'Medium',
+        'roast_context': 'Dark',
+        'steps': null,
+        'ingredients': null,
+        'created_at': '2026-03-11T10:00:00',
+      },
+    ];
+
+    final recipes = await repo.getUserRecipes();
+    expect(recipes, hasLength(2));
+    expect(recipes[0].ingredients.single.label, 'Susu 100 ml');
+    expect(recipes[1].ingredients, isEmpty);
+  });
 }
