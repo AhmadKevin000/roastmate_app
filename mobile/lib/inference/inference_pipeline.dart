@@ -10,6 +10,7 @@
 /// `batch_aggregation.dart`.
 library;
 
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'batch_aggregation.dart';
@@ -36,12 +37,21 @@ class InferenceException implements Exception {
 /// Pipeline inference on-device.
 ///
 /// Satu instance menahan satu worker isolate. Panggilan [analyze] saat scan
-/// sebelumnya masih berjalan mengembalikan future yang sama (single-flight),
-/// supaya double-tap tidak membuat dua inferensi paralel.
+/// sebelumnya masih berjalan mengembalikan future yang sama (single-flight)
+/// bila fotonya sama; foto berbeda ditolak agar hasil tidak tertukar.
 class InferencePipeline {
-  InferencePipeline();
+  InferencePipeline({
+    @visibleForTesting
+    Future<BatchSummary> Function(String path)? analyzeOverride,
+    Duration analyzeTimeout = const Duration(seconds: 60),
+  }) : _analyzeOverride = analyzeOverride,
+       _analyzeTimeout = analyzeTimeout;
+
+  final Future<BatchSummary> Function(String path)? _analyzeOverride;
+  final Duration _analyzeTimeout;
 
   Future<BatchSummary>? _running;
+  String? _runningPath;
 
   /// Analisis satu foto dan kembalikan ringkasan batch.
   ///
@@ -50,15 +60,34 @@ class InferencePipeline {
   /// [InferenceException] untuk kegagalan lain.
   Future<BatchSummary> analyze(String imagePath) {
     final running = _running;
-    if (running != null) return running;
+    if (running != null) {
+      if (_runningPath == imagePath) return running;
+      return Future<BatchSummary>.error(
+        StateError('Analisis foto lain sedang berjalan.'),
+      );
+    }
 
-    final future = _analyze(imagePath);
+    final future = _analyze(imagePath).timeout(
+      _analyzeTimeout,
+      onTimeout: () async {
+        // Worker yang menggantung tidak bisa dipakai lagi — bunuh dan biarkan
+        // scan berikutnya men-spawn worker baru.
+        await disposeInferenceWorker();
+        throw const InferenceException(
+          'Analisis melebihi batas waktu. Coba ambil foto ulang.',
+        );
+      },
+    );
     _running = future;
+    _runningPath = imagePath;
     future.then<void>((_) => _clear(future), onError: (_) => _clear(future));
     return future;
   }
 
   Future<BatchSummary> _analyze(String imagePath) async {
+    final override = _analyzeOverride;
+    if (override != null) return override(imagePath);
+
     final ModelPaths paths;
     try {
       paths = await ModelAssetCache.instance.ensure();
@@ -102,13 +131,35 @@ class InferencePipeline {
     ]);
   }
 
+  /// Siapkan model + worker lebih awal agar scan pertama tidak menanggung
+  /// biaya salin/hash model dan inisialisasi interpreter.
+  Future<void> warmUp() async {
+    if (_analyzeOverride != null) return;
+    try {
+      final paths = await ModelAssetCache.instance.ensure();
+      await warmUpInferenceWorker(
+        detectorPath: paths.detector,
+        speciesPath: paths.species,
+        roastPath: paths.roast,
+        defectPath: paths.defect,
+        verifierPath: paths.verifier,
+      );
+    } catch (e) {
+      debugPrint('[Pipeline] prewarm dilewati: $e');
+    }
+  }
+
   void _clear(Future<BatchSummary> future) {
-    if (identical(_running, future)) _running = null;
+    if (identical(_running, future)) {
+      _running = null;
+      _runningPath = null;
+    }
   }
 
   /// Tutup worker isolate. Panggil saat provider dispose/logout.
   Future<void> dispose() async {
     _running = null;
+    _runningPath = null;
     await disposeInferenceWorker();
   }
 }

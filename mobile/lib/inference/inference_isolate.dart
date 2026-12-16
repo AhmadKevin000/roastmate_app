@@ -107,6 +107,28 @@ Future<void> disposeInferenceWorker() async {
   await worker?.dispose();
 }
 
+/// Siapkan worker (muat model + warmup) tanpa menjalankan analisis.
+///
+/// Dipakai prewarm saat app start agar scan pertama tidak menanggung biaya
+/// salin/hash model dan inisialisasi interpreter.
+Future<void> warmUpInferenceWorker({
+  required String detectorPath,
+  required String speciesPath,
+  required String roastPath,
+  required String defectPath,
+  String? verifierPath,
+}) async {
+  await _InferenceWorker.obtain(
+    _ModelSet(
+      detector: detectorPath,
+      species: speciesPath,
+      roast: roastPath,
+      defect: defectPath,
+      verifier: verifierPath,
+    ),
+  );
+}
+
 class _ModelSet {
   const _ModelSet({
     required this.detector,
@@ -297,7 +319,9 @@ class _InferenceWorker {
     _send.send(<String, Object?>{
       'op': 'analyze',
       'id': id,
-      'rgba': image.rgba,
+      // Zero-copy: TransferableTypedData memindahkan kepemilikan buffer ke
+      // worker tanpa menyalin beberapa MB di UI thread.
+      'rgba': TransferableTypedData.fromList(<Uint8List>[image.rgba]),
       'width': image.width,
       'height': image.height,
     });
@@ -371,8 +395,11 @@ Future<void> _workerEntry(Map<String, Object?> init) async {
 
     final id = raw['id'] as int;
     try {
+      final rgba = (raw['rgba'] as TransferableTypedData)
+          .materialize()
+          .asUint8List();
       final beans = await engine.analyze(
-        rgba: raw['rgba'] as Uint8List,
+        rgba: rgba,
         width: raw['width'] as int,
         height: raw['height'] as int,
       );
@@ -497,7 +524,10 @@ class _WorkerEngine {
       numChannels: 4,
       order: img.ChannelOrder.rgba,
     );
-    final source = decoded.convert(numChannels: 3);
+    // Dipakai langsung sebagai RGBA: `package:image` menangani 4 kanal, dan
+    // `getBytes(order: rgb)` di tahap preprocessing melakukan konversi lokal.
+    // `convert(numChannels: 3)` dulu menyalin beberapa MB tiap scan.
+    final source = decoded;
 
     final quality = checkImageQuality(source);
     if (!quality.ok) {
