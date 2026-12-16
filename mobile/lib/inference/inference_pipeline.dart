@@ -1,10 +1,10 @@
 /// API publik pipeline inference on-device.
 ///
 /// Alur (`docs/ARCHITECTURE_MOBILE.md` §8):
-/// foto → **quality gate** → deteksi biji → crop persegi → klasifikasi
-/// (species/roast/defect) → agregasi batch. Inference berjalan di isolate
-/// terpisah; model dimuat satu per satu lalu dibebaskan dan diverifikasi
-/// SHA-256 saat first copy.
+/// foto → **quality gate** → deteksi biji → crop persegi →
+/// klasifikasi (species/roast/defect) → agregasi batch. Inference berjalan di
+/// worker isolate yang dipakai ulang; interpreter dimuat sekali dan ditutup
+/// saat dispose. Model diverifikasi SHA-256 saat first copy.
 ///
 /// Shape Analysis masih interim (geometri bbox) — lihat
 /// `batch_aggregation.dart`.
@@ -34,16 +34,31 @@ class InferenceException implements Exception {
 }
 
 /// Pipeline inference on-device.
+///
+/// Satu instance menahan satu worker isolate. Panggilan [analyze] saat scan
+/// sebelumnya masih berjalan mengembalikan future yang sama (single-flight),
+/// supaya double-tap tidak membuat dua inferensi paralel.
 class InferencePipeline {
-  const InferencePipeline();
+  InferencePipeline();
+
+  Future<BatchSummary>? _running;
 
   /// Analisis satu foto dan kembalikan ringkasan batch.
   ///
-  /// Melempar [NoBeansDetectedException] bila detektor tidak menemukan biji,
-  /// [LowQualityImageException] bila foto ditolak quality gate,
-  /// [TooFewBeansException] bila biji di bawah ambang, dan
+  /// Melempar [NoBeansDetectedException] bila 0–4 biji terdeteksi,
+  /// [LowQualityImageException] bila foto ditolak quality gate, dan
   /// [InferenceException] untuk kegagalan lain.
-  Future<BatchSummary> analyze(String imagePath) async {
+  Future<BatchSummary> analyze(String imagePath) {
+    final running = _running;
+    if (running != null) return running;
+
+    final future = _analyze(imagePath);
+    _running = future;
+    future.then<void>((_) => _clear(future), onError: (_) => _clear(future));
+    return future;
+  }
+
+  Future<BatchSummary> _analyze(String imagePath) async {
     final ModelPaths paths;
     try {
       paths = await ModelAssetCache.instance.ensure();
@@ -59,10 +74,12 @@ class InferencePipeline {
         speciesPath: paths.species,
         roastPath: paths.roast,
         defectPath: paths.defect,
+        // Detector-only: verifier pending dan tidak pernah dimuat.
+        verifierPath: null,
       );
     } on LowQualityImageException {
       rethrow;
-    } on TooFewBeansException {
+    } on NoBeansDetectedException {
       rethrow;
     } catch (e) {
       throw InferenceException('Analisis gagal: $e');
@@ -84,9 +101,23 @@ class InferencePipeline {
         ),
     ]);
   }
+
+  void _clear(Future<BatchSummary> future) {
+    if (identical(_running, future)) _running = null;
+  }
+
+  /// Tutup worker isolate. Panggil saat provider dispose/logout.
+  Future<void> dispose() async {
+    _running = null;
+    await disposeInferenceWorker();
+  }
 }
 
 /// Provider pipeline (dapat di-override di test).
-final inferencePipelineProvider = Provider<InferencePipeline>(
-  (ref) => const InferencePipeline(),
-);
+final inferencePipelineProvider = Provider<InferencePipeline>((ref) {
+  final pipeline = InferencePipeline();
+  ref.onDispose(() {
+    pipeline.dispose();
+  });
+  return pipeline;
+});

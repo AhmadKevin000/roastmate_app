@@ -21,6 +21,12 @@ const List<String> kDefectLabels = <String>[
   'severe',
 ];
 
+/// Verifier biner — `coffee_verifier.tflite`.
+const List<String> kVerifierLabels = <String>['coffee', 'other'];
+
+/// Index kelas kopi di output verifier.
+const int kVerifierCoffeeIndex = 0;
+
 /// Label training → label tampilan (Title Case).
 const Map<String, String> kTrainingToDisplay = <String, String>{
   'arabica': 'Arabica',

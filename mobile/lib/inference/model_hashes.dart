@@ -10,7 +10,7 @@ library;
 
 const Map<String, String> kModelSha256 = <String, String>{
   'bean_detection.tflite':
-      'a15689c77679974b79ae55e8df1a3b2809fa29df694f4169e194ed72e629c2bb',
+      '7d631c8c8e831bee8908e6e60579685828322e22d9747a6151fcba2482a26c3b',
   'species_classifier.tflite':
       'db4b6b393f8ed7d7559680db8520ef9b72fe2a1601be3a561be5cd419c089e8f',
   'roast_classifier.tflite':
@@ -24,7 +24,7 @@ const Map<String, String> kModelSha256 = <String, String>{
 /// Dipakai di `analyses.model_version` supaya hasil bisa dilacak ke model.
 String modelVersionFromHashes() {
   String short(String name) => kModelSha256[name]!.substring(0, 6);
-  return 'ml-v2 (yolov8n-fp16@${short('bean_detection.tflite')} + '
+  return 'ml-v3 (yolov8n-fp16@${short('bean_detection.tflite')} detector-only + '
       'mobilenetv3-fp32@${short('species_classifier.tflite')}/'
       '${short('roast_classifier.tflite')}/${short('defect_classifier.tflite')})';
 }

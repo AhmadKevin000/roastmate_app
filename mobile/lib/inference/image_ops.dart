@@ -56,22 +56,42 @@ LetterboxResult letterbox(img.Image src, {int size = 640}) {
 
 /// Tensor input detector: NHWC, RGB, rentang **0..1**.
 Float32List toDetectorInput(img.Image image) {
+  final out = Float32List(image.width * image.height * 3);
+  fillDetectorInput(image, out);
+  return out;
+}
+
+/// Isi [out] dengan tensor detector tanpa alokasi baru.
+void fillDetectorInput(img.Image image, Float32List out) {
   final bytes = image.getBytes(order: img.ChannelOrder.rgb);
-  final out = Float32List(bytes.length);
+  if (out.length != bytes.length) {
+    throw ArgumentError(
+      'Buffer detector ${out.length} != ${bytes.length} byte gambar.',
+    );
+  }
   for (var i = 0; i < bytes.length; i++) {
     out[i] = bytes[i] / 255.0;
   }
-  return out;
 }
 
 /// Tensor input classifier: NHWC, RGB, rentang **0..255** (tanpa normalisasi).
 Float32List toClassifierInput(img.Image image) {
+  final out = Float32List(image.width * image.height * 3);
+  fillClassifierInput(image, out);
+  return out;
+}
+
+/// Isi [out] dengan tensor classifier tanpa alokasi baru.
+void fillClassifierInput(img.Image image, Float32List out) {
   final bytes = image.getBytes(order: img.ChannelOrder.rgb);
-  final out = Float32List(bytes.length);
+  if (out.length != bytes.length) {
+    throw ArgumentError(
+      'Buffer classifier ${out.length} != ${bytes.length} byte gambar.',
+    );
+  }
   for (var i = 0; i < bytes.length; i++) {
     out[i] = bytes[i].toDouble();
   }
-  return out;
 }
 
 /// Crop **persegi** di tengah bbox (kontrak training 224×224), dengan
@@ -86,7 +106,7 @@ img.Image? cropNormalized(
   double y2, {
   double margin = 0.10,
   int outputSize = 224,
-  int minSourceSide = 40,
+  int minSourceSide = 24,
 }) {
   final cx = ((x1 + x2) / 2) * src.width;
   final cy = ((y1 + y2) / 2) * src.height;

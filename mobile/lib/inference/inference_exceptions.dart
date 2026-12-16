@@ -4,11 +4,16 @@
 /// bisa melempar exception ini tanpa circular import.
 library;
 
-import 'image_quality.dart';
-
 /// Tidak ada biji yang terdeteksi pada foto.
+///
+/// Dipakai untuk 0 biji **dan** jumlah di bawah [kMinBeansForAnalysis].
+/// Pesan sengaja diseragamkan: user tidak perlu tahu bedanya 0 dan 4 biji,
+/// yang penting diarahkan memotret ulang lebih dekat.
 class NoBeansDetectedException implements Exception {
-  const NoBeansDetectedException();
+  const NoBeansDetectedException([this.detectedCount = 0]);
+
+  /// Jumlah biji yang sempat terdeteksi. Hanya untuk log/diagnostik.
+  final int detectedCount;
 
   @override
   String toString() =>
@@ -23,16 +28,4 @@ class LowQualityImageException implements Exception {
 
   @override
   String toString() => message;
-}
-
-/// Jumlah biji di bawah ambang [kMinBeansForAnalysis].
-class TooFewBeansException implements Exception {
-  const TooFewBeansException(this.count);
-
-  final int count;
-
-  @override
-  String toString() =>
-      'Sample terlalu sedikit. Cobalah memotret lebih '
-      'banyak biji kopi dalam satu foto.';
 }

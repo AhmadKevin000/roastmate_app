@@ -61,6 +61,9 @@ class _FakePipeline implements InferencePipeline {
 
   @override
   Future<BatchSummary> analyze(String imagePath) async => _kSummary;
+
+  @override
+  Future<void> dispose() async {}
 }
 
 /// Pipeline yang meniru foto tanpa biji terdeteksi.
@@ -70,6 +73,9 @@ class _EmptyPipeline implements InferencePipeline {
   @override
   Future<BatchSummary> analyze(String imagePath) async =>
       throw const NoBeansDetectedException();
+
+  @override
+  Future<void> dispose() async {}
 }
 
 Widget _app({InferencePipeline pipeline = const _FakePipeline()}) {

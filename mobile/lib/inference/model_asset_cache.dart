@@ -24,12 +24,16 @@ class ModelPaths {
     required this.species,
     required this.roast,
     required this.defect,
+    this.verifier,
   });
 
   final String detector;
   final String species;
   final String roast;
   final String defect;
+
+  /// Verifier pending; jalur produksi detector-only dan selalu null.
+  final String? verifier;
 }
 
 /// Penyalin asset model → file lokal (idempoten, diverifikasi SHA-256).
@@ -50,9 +54,13 @@ class ModelAssetCache {
     'defect_classifier.tflite': 'assets/models/defect_classifier.tflite',
   };
 
+  /// Verifier opsional. Aktif hanya setelah hash-nya ada di [kModelSha256].
+  static const String verifierName = 'coffee_verifier.tflite';
+  static const String verifierAsset = 'assets/models/coffee_verifier.tflite';
+
   ModelPaths? _cached;
 
-  /// Pastikan keempat model tersedia sebagai file; kembalikan path-nya.
+  /// Pastikan model wajib tersedia sebagai file; kembalikan path-nya.
   Future<ModelPaths> ensure() async {
     final cached = _cached;
     if (cached != null) return cached;
@@ -76,6 +84,7 @@ class ModelAssetCache {
         species: paths['species_classifier.tflite']!,
         roast: paths['roast_classifier.tflite']!,
         defect: paths['defect_classifier.tflite']!,
+        verifier: await _optionalVerifier(File(resolver(verifierName))),
       );
     }
 
@@ -123,9 +132,62 @@ class ModelAssetCache {
       species: paths['species_classifier.tflite']!,
       roast: paths['roast_classifier.tflite']!,
       defect: paths['defect_classifier.tflite']!,
+      verifier: await _copyOptionalVerifier(dir),
     );
     _cached = result;
     return result;
+  }
+
+  static Future<String?> _optionalVerifier(File file) async {
+    final expected = kModelSha256[verifierName];
+    if (expected == null) return null;
+    if (!await _hashMatches(file, expected)) {
+      throw StateError(
+        'Model $verifierName hash tidak cocok. Inference dibatalkan.',
+      );
+    }
+    return file.path;
+  }
+
+  static Future<String?> _copyOptionalVerifier(Directory dir) async {
+    final expected = kModelSha256[verifierName];
+    if (expected == null) return null;
+
+    final target = File(p.join(dir.path, verifierName));
+    final ByteData data;
+    try {
+      data = await rootBundle.load(verifierAsset);
+    } catch (_) {
+      // Verifier belum dideklarasikan di pubspec. Jangan gagalkan seluruh
+      // scan; detektor + classifier tetap berjalan, verifier nonaktif.
+      debugPrint('[ModelCache] $verifierAsset belum tersedia; verifier off.');
+      return null;
+    }
+    final bytes = data.buffer.asUint8List(
+      data.offsetInBytes,
+      data.lengthInBytes,
+    );
+    final assetHash = sha256.convert(bytes).toString();
+
+    if (!await _hashMatches(target, assetHash)) {
+      debugPrint(
+        '[ModelCache] Menyalin $verifierName (${bytes.length} bytes)…',
+      );
+      await target.writeAsBytes(bytes, flush: true);
+    }
+    if (!await _hashMatches(target, assetHash)) {
+      throw StateError(
+        'Model $verifierName gagal diverifikasi setelah disalin ulang. '
+        'Hash asset: $assetHash. Inference dibatalkan.',
+      );
+    }
+    if (assetHash != expected) {
+      throw StateError(
+        'Model $verifierName tidak sesuai artefacts training. '
+        'Hash: $assetHash, diharapkan: $expected. Inference dibatalkan.',
+      );
+    }
+    return target.path;
   }
 
   static Future<bool> _hashMatches(File file, String expected) async {

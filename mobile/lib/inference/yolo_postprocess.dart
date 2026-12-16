@@ -13,6 +13,7 @@ class RawDetection {
     required this.x2,
     required this.y2,
     required this.confidence,
+    this.classId = 0,
   });
 
   /// Koordinat piksel (ruang yang sama dengan input model).
@@ -21,6 +22,9 @@ class RawDetection {
   final double x2;
   final double y2;
   final double confidence;
+
+  /// Index kelas detector: 0 = coffee_bean, 1 = other.
+  final int classId;
 
   double get width => x2 - x1;
   double get height => y2 - y1;
@@ -35,6 +39,7 @@ class RawDetection {
     double? x2,
     double? y2,
     double? confidence,
+    int? classId,
   }) {
     return RawDetection(
       x1: x1 ?? this.x1,
@@ -42,24 +47,40 @@ class RawDetection {
       x2: x2 ?? this.x2,
       y2: y2 ?? this.y2,
       confidence: confidence ?? this.confidence,
+      classId: classId ?? this.classId,
     );
   }
 }
 
 /// Decode tensor YOLO menjadi kotak (belum NMS).
 ///
-/// [output] panjang `5 * anchors` dengan layout channel-major
-/// (`cx[0..n-1]`, `cy[0..n-1]`, `w[...]`, `h[...]`, `score[...]`).
+/// [output] panjang `(4 + classCount) * anchors` dengan layout channel-major.
+/// Untuk detector 1 kelas, `classCount = 1` dan skor ada di channel 4.
+/// Untuk detector 2 kelas (`coffee_bean`, `other`), skor tiap kelas ada di
+/// channel 4 dan 5; kelas `other` dibuang supaya tidak masuk NMS/hitungan.
 List<RawDetection> decodeYoloOutput(
   List<double> output, {
   required int anchors,
   required double confidenceThreshold,
+  int classCount = 1,
+  bool keepOtherClasses = false,
   int maxCandidates = 300,
 }) {
+  if (anchors <= 0 || classCount < 1) return const <RawDetection>[];
   final detections = <RawDetection>[];
+
   for (var i = 0; i < anchors; i++) {
-    final score = output[4 * anchors + i];
+    var bestClass = 0;
+    var score = output[4 * anchors + i];
+    for (var c = 1; c < classCount; c++) {
+      final candidate = output[(4 + c) * anchors + i];
+      if (candidate > score) {
+        score = candidate;
+        bestClass = c;
+      }
+    }
     if (score < confidenceThreshold) continue;
+    if (!keepOtherClasses && bestClass != 0) continue;
 
     final cx = output[i];
     final cy = output[anchors + i];
@@ -73,6 +94,7 @@ List<RawDetection> decodeYoloOutput(
         x2: cx + w / 2,
         y2: cy + h / 2,
         confidence: score,
+        classId: bestClass,
       ),
     );
   }
@@ -115,6 +137,7 @@ List<RawDetection> nonMaxSuppression(
     if (kept.length >= maxDetections) break;
     var overlap = false;
     for (final selected in kept) {
+      if (candidate.classId != selected.classId) continue;
       if (iou(candidate, selected) > iouThreshold) {
         overlap = true;
         break;
@@ -123,6 +146,35 @@ List<RawDetection> nonMaxSuppression(
     if (!overlap) kept.add(candidate);
   }
   return kept;
+}
+
+/// Buang box `coffee_bean` yang bertumpuk dengan box `other`.
+///
+/// NMS detector bersifat class-aware: box `other` tidak menekan `coffee_bean`.
+/// Kalau detector menandai tekstur lantai/teks sebagai `other` sekaligus
+/// `coffee_bean` di area yang sama, box kopi itu harus dibuang.
+///
+/// Default nonaktif sampai eval v10 membuktikan recall tidak jatuh.
+List<RawDetection> suppressCoffeeOverOther(
+  List<RawDetection> detections, {
+  required double otherConfidence,
+  required double iouThreshold,
+}) {
+  final others = detections
+      .where((d) => d.classId == 1 && d.confidence >= otherConfidence)
+      .toList(growable: false);
+  if (others.isEmpty) {
+    return detections.where((d) => d.classId == 0).toList(growable: false);
+  }
+  return detections
+      .where((d) {
+        if (d.classId != 0) return false;
+        for (final other in others) {
+          if (iou(d, other) >= iouThreshold) return false;
+        }
+        return true;
+      })
+      .toList(growable: false);
 }
 
 /// Ubah kotak dari ruang letterbox (piksel) → ternormalisasi 0..1 gambar asli.
@@ -149,8 +201,9 @@ List<RawDetection> toOriginalNormalized(
           x2: clamp01((d.x2 - padX) / scale / imageWidth),
           y2: clamp01((d.y2 - padY) / scale / imageHeight),
           confidence: d.confidence,
+          classId: d.classId,
         ),
       )
-      .where((d) => d.width > 0.01 && d.height > 0.01)
+      .where((d) => d.width > 0.004 && d.height > 0.004)
       .toList(growable: false);
 }
