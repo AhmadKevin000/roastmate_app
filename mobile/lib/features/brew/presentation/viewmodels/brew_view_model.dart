@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/app_failure.dart';
 import '../../data/repositories/brewing_repository_impl.dart';
 import '../../domain/entities/brew_recipe.dart';
 import '../../domain/entities/coffee_species_preset.dart';
@@ -309,7 +310,7 @@ class BrewViewModel extends StateNotifier<BrewCatalogState> {
     } catch (e) {
       state = BrewCatalogState(
         isLoading: false,
-        errorMessage: 'Gagal memuat katalog seduh: $e',
+        errorMessage: userMessage(e),
         searchQuery: currentQuery,
         ownership: currentOwnership,
         speciesFilter: currentSpecies,
