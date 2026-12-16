@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/auth/auth_controller.dart';
 import '../core/theme/roastmate_theme.dart';
+import '../inference/inference_pipeline.dart';
 import 'router/app_router.dart';
 
 /// Root widget aplikasi Roastmate.
@@ -27,6 +28,9 @@ class _RoastmateAppState extends ConsumerState<RoastmateApp> {
     // sesaat sebelum gate mengarahkan ke /login.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AuthGateListenable.instance.update(ref.read(authControllerProvider));
+      // Prewarm inference: salin/hash model + spawn worker sebelum scan
+      // pertama, supaya analisis pertama tidak terasa berat.
+      ref.read(inferencePipelineProvider).warmUp();
     });
   }
 

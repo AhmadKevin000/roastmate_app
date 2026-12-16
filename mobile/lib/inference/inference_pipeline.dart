@@ -10,7 +10,7 @@
 /// `batch_aggregation.dart`.
 library;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'batch_aggregation.dart';
@@ -129,6 +129,24 @@ class InferencePipeline {
           defectProbs: bean.defectProbs,
         ),
     ]);
+  }
+
+  /// Siapkan model + worker lebih awal agar scan pertama tidak menanggung
+  /// biaya salin/hash model dan inisialisasi interpreter.
+  Future<void> warmUp() async {
+    if (_analyzeOverride != null) return;
+    try {
+      final paths = await ModelAssetCache.instance.ensure();
+      await warmUpInferenceWorker(
+        detectorPath: paths.detector,
+        speciesPath: paths.species,
+        roastPath: paths.roast,
+        defectPath: paths.defect,
+        verifierPath: paths.verifier,
+      );
+    } catch (e) {
+      debugPrint('[Pipeline] prewarm dilewati: $e');
+    }
   }
 
   void _clear(Future<BatchSummary> future) {
