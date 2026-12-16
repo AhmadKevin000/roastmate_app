@@ -80,6 +80,9 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
   /// Draft langkah seduh (v6) — tiap baris punya controller sendiri.
   final List<_StepDraft> _steps = <_StepDraft>[];
 
+  /// Draft bahan tambahan (C) — pola sama dengan [_StepDraft].
+  final List<_IngredientDraft> _ingredients = <_IngredientDraft>[];
+
   @override
   void initState() {
     super.initState();
@@ -128,6 +131,19 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
         _steps.add(draft);
       }
     }
+
+    // Prefill bahan tambahan (mode edit).
+    if (r != null && r.ingredients.isNotEmpty) {
+      for (final ingredient in r.ingredients) {
+        final draft = _IngredientDraft();
+        draft.name.text = ingredient.name;
+        if (ingredient.amount != null) {
+          draft.amount.text = _formatAmount(ingredient.amount!);
+        }
+        draft.unit.text = ingredient.unit ?? '';
+        _ingredients.add(draft);
+      }
+    }
   }
 
   void _addStep() {
@@ -137,6 +153,15 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
   void _removeStep(int index) {
     _steps[index].dispose();
     setState(() => _steps.removeAt(index));
+  }
+
+  void _addIngredient() {
+    setState(() => _ingredients.add(_IngredientDraft()));
+  }
+
+  void _removeIngredient(int index) {
+    _ingredients[index].dispose();
+    setState(() => _ingredients.removeAt(index));
   }
 
   @override
@@ -152,8 +177,20 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
     for (final s in _steps) {
       s.dispose();
     }
+    for (final ingredient in _ingredients) {
+      ingredient.dispose();
+    }
     super.dispose();
   }
+
+  /// Jumlah bahan: terima pemisah desimal koma ("1,5" → 1.5).
+  double? _parseIngredientAmount(String text) {
+    final t = text.trim().replaceAll(',', '.');
+    return t.isEmpty ? null : double.tryParse(t);
+  }
+
+  static String _formatAmount(double amount) =>
+      amount % 1 == 0 ? amount.toStringAsFixed(0) : amount.toString();
 
   double? _parseDouble(String text) {
     final t = text.trim();
@@ -242,6 +279,20 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
         ),
     ];
 
+    // Baris tanpa nama diabaikan (mis. user menekan "Tambah Bahan" lalu
+    // berubah pikiran).
+    final ingredients = <RecipeIngredient>[
+      for (final draft in _ingredients)
+        if (draft.name.text.trim().isNotEmpty)
+          RecipeIngredient(
+            name: draft.name.text.trim(),
+            amount: _parseIngredientAmount(draft.amount.text),
+            unit: draft.unit.text.trim().isEmpty
+                ? null
+                : draft.unit.text.trim(),
+          ),
+    ];
+
     try {
       if (_isEditMode) {
         // ── MODE EDIT ──────────────────────────────────────────────
@@ -266,6 +317,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
               ? null
               : _videoController.text.trim(),
           steps: steps,
+          ingredients: ingredients,
         );
         await ref.read(brewCatalogProvider.notifier).updateRecipe(updated);
       } else {
@@ -291,6 +343,7 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
               ? null
               : _videoController.text.trim(),
           steps: steps,
+          ingredients: ingredients,
         );
         await ref.read(brewCatalogProvider.notifier).addRecipe(recipe);
       }
@@ -571,6 +624,144 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
 
   /// Seksi "Langkah Seduh" dinamis (v6): tambah/hapus baris; tiap baris
   /// judul wajib, deskripsi & target waktu opsional.
+  Widget _buildIngredientsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Bahan Tambahan (opsional)',
+                style: RoastmateText.titleSm.copyWith(
+                  color: RoastmateColors.textPrimary,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _addIngredient,
+              style: TextButton.styleFrom(
+                foregroundColor: RoastmateColors.primary,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: RoastmateSpacing.sm,
+                ),
+                minimumSize: Size.zero,
+              ),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Tambah Bahan'),
+            ),
+          ],
+        ),
+        if (_ingredients.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: RoastmateSpacing.xs),
+            child: Text(
+              'Bahan di luar kopi — susu, gula, rempah — tampil di halaman '
+              'detail resep.',
+              style: RoastmateText.bodySm.copyWith(
+                color: RoastmateColors.iconMuted,
+              ),
+            ),
+          )
+        else ...[
+          const SizedBox(height: RoastmateSpacing.sm),
+          for (var i = 0; i < _ingredients.length; i++) ...[
+            _buildIngredient(i, _ingredients[i]),
+            if (i < _ingredients.length - 1)
+              const SizedBox(height: RoastmateSpacing.sm),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildIngredient(int index, _IngredientDraft ingredient) {
+    return Container(
+      padding: const EdgeInsets.all(RoastmateSpacing.md),
+      decoration: BoxDecoration(
+        color: RoastmateColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(RoastmateRadius.small),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Bahan ${index + 1}',
+                style: RoastmateText.labelMd.copyWith(
+                  color: RoastmateColors.primary,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Hapus bahan',
+                onPressed: () => _removeIngredient(index),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  size: 18,
+                  color: RoastmateColors.error,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: RoastmateSpacing.xs),
+          TextFormField(
+            controller: ingredient.name,
+            style: RoastmateText.bodyMd.copyWith(
+              color: RoastmateColors.textPrimary,
+            ),
+            decoration: _decoration('Nama bahan', hint: 'mis. Susu UHT'),
+            validator: (value) {
+              final name = value?.trim() ?? '';
+              final hasAmount = ingredient.amount.text.trim().isNotEmpty;
+              final hasUnit = ingredient.unit.text.trim().isNotEmpty;
+              if (name.isEmpty && (hasAmount || hasUnit)) {
+                return 'Nama bahan wajib diisi';
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: RoastmateSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: ingredient.amount,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  style: RoastmateText.bodyMd.copyWith(
+                    color: RoastmateColors.textPrimary,
+                  ),
+                  decoration: _decoration('Jumlah (opsional)', hint: '150'),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) return null;
+                    if (_parseIngredientAmount(text) == null) {
+                      return 'Jumlah harus angka';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+              const SizedBox(width: RoastmateSpacing.sm),
+              Expanded(
+                child: TextFormField(
+                  controller: ingredient.unit,
+                  style: RoastmateText.bodyMd.copyWith(
+                    color: RoastmateColors.textPrimary,
+                  ),
+                  decoration: _decoration('Satuan (opsional)', hint: 'ml'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStepsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -911,6 +1102,8 @@ class _UserRecipeFormScreenState extends ConsumerState<UserRecipeFormScreen> {
                       ],
                     ),
                     const SizedBox(height: RoastmateSpacing.md),
+                    _buildIngredientsSection(),
+                    const SizedBox(height: RoastmateSpacing.md),
                     _buildStepsSection(),
                     const SizedBox(height: RoastmateSpacing.md),
                     TextFormField(
@@ -983,5 +1176,18 @@ class _StepDraft {
     title.dispose();
     description.dispose();
     time.dispose();
+  }
+}
+
+/// Satu baris draft bahan tambahan (C) — controller per field.
+class _IngredientDraft {
+  final TextEditingController name = TextEditingController();
+  final TextEditingController amount = TextEditingController();
+  final TextEditingController unit = TextEditingController();
+
+  void dispose() {
+    name.dispose();
+    amount.dispose();
+    unit.dispose();
   }
 }

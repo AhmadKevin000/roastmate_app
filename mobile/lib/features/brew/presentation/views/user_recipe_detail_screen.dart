@@ -12,6 +12,7 @@ import '../../domain/entities/brew_recipe.dart';
 import '../viewmodels/brew_view_model.dart';
 import '../widgets/brew_metric_tile.dart';
 import '../widgets/brewing_step_list.dart';
+import '../widgets/ingredient_list.dart';
 import '../widgets/recipe_video_card.dart';
 import '../widgets/species_badge.dart';
 import '../widgets/tasting_notes_card.dart';
@@ -175,6 +176,10 @@ class UserRecipeDetailScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+                if (recipe.ingredients.isNotEmpty) ...[
+                  const SizedBox(height: RoastmateSpacing.xl),
+                  IngredientList(ingredients: recipe.ingredients),
+                ],
                 if (recipe.brewSteps.isNotEmpty) ...[
                   const SizedBox(height: RoastmateSpacing.xl),
                   BrewingStepList(steps: recipe.brewSteps),

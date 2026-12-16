@@ -20,6 +20,9 @@ abstract interface class CloudDataClient {
     String? orderBy,
     bool descending = true,
     int? limit,
+    /// Offset pagination (0-based). Butuh [limit] agar batas halaman jelas;
+    /// tanpa [limit] dipakai 50 baris per halaman.
+    int? offset,
   });
 
   Future<void> insertRow(String table, Map<String, Object?> values);
@@ -93,6 +96,7 @@ class SupabaseCloudDataClient implements CloudDataClient {
     String? orderBy,
     bool descending = true,
     int? limit,
+    int? offset,
   }) => _guard(() async {
     var filter = _client
         .from(table)
@@ -106,7 +110,12 @@ class SupabaseCloudDataClient implements CloudDataClient {
     if (orderBy != null) {
       query = query.order(orderBy, ascending: !descending);
     }
-    if (limit != null) query = query.limit(limit);
+    if (offset != null) {
+      final size = limit ?? 50;
+      query = query.range(offset, offset + size - 1);
+    } else if (limit != null) {
+      query = query.limit(limit);
+    }
     return await query;
   });
 

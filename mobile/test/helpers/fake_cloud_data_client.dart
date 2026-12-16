@@ -35,6 +35,7 @@ class FakeCloudDataClient implements CloudDataClient {
     String? orderBy,
     bool descending = true,
     int? limit,
+    int? offset,
   }) async {
     var rows = List<Map<String, dynamic>>.from(tables[table] ?? const []);
     if (column != null && value != null) {
@@ -49,6 +50,9 @@ class FakeCloudDataClient implements CloudDataClient {
         final bv = b[orderBy]?.toString() ?? '';
         return descending ? bv.compareTo(av) : av.compareTo(bv);
       });
+    }
+    if (offset != null && offset > 0) {
+      rows = rows.skip(offset).toList();
     }
     if (limit != null && rows.length > limit) {
       rows = rows.sublist(0, limit);

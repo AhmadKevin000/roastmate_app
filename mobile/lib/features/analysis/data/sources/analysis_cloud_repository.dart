@@ -13,6 +13,23 @@ import '../mappers/analysis_cloud_mapper.dart';
 import '../../domain/entities/analysis_history_item.dart';
 import 'cloud_data_client.dart';
 
+/// Jumlah analisis milik user untuk header + chip filter riwayat.
+/// Diambil dari RPC `user_stats`, bukan dari item yang sudah dimuat —
+/// supaya angka tetap benar setelah pagination.
+class HistoryCounts {
+  const HistoryCounts({
+    required this.total,
+    this.speciesCounts = const <String, int>{},
+  });
+
+  const HistoryCounts.empty() : this(total: 0);
+
+  final int total;
+  final Map<String, int> speciesCounts;
+
+  int countFor(String species) => speciesCounts[species] ?? 0;
+}
+
 /// Referensi rekomendasi yang sudah terikat ke knowledge base.
 class RecommendationRef {
   const RecommendationRef({
@@ -128,16 +145,41 @@ class AnalysisRepository {
     return 'Batch #${(total.toInt() + 1).toString().padLeft(3, '0')}';
   }
 
-  /// Riwayat milik user, terbaru dulu (maksimal 200).
-  Future<List<AnalysisHistoryItem>> getHistory({String? species}) async {
+  /// Riwayat milik user, terbaru dulu. Dipaginasi lewat [limit]/[offset]
+  /// (halaman 30 baris) supaya riwayat panjang tidak dimuat sekaligus.
+  Future<List<AnalysisHistoryItem>> getHistory({
+    String? species,
+    int limit = 30,
+    int offset = 0,
+  }) async {
     final rows = await _cloud.selectRows(
       'analyses',
       column: species == null ? null : 'species',
       value: species,
       orderBy: 'created_at',
-      limit: 200,
+      limit: limit,
+      offset: offset,
     );
     return _toHistory(rows);
+  }
+
+  /// Total & sebaran species untuk header/chip riwayat (RPC `user_stats`).
+  Future<HistoryCounts> getCounts() async {
+    final stats = await _cloud.callRpc('user_stats', const <String, Object?>{});
+    if (stats is! Map) return const HistoryCounts.empty();
+    final rawSpecies = stats['species_counts'];
+    final speciesCounts = <String, int>{};
+    if (rawSpecies is Map) {
+      rawSpecies.forEach((key, value) {
+        if (key is String && value is num) {
+          speciesCounts[key] = value.toInt();
+        }
+      });
+    }
+    return HistoryCounts(
+      total: (stats['total_scans'] as num?)?.toInt() ?? 0,
+      speciesCounts: speciesCounts,
+    );
   }
 
   Future<AnalysisHistoryItem?> getById(String id) async {

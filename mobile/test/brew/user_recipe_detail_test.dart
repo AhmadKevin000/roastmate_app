@@ -126,4 +126,51 @@ void main() {
     expect(find.text('Resep tidak ditemukan.'), findsOneWidget);
     expect(find.text('Kembali'), findsOneWidget);
   });
+
+  testWidgets('bahan tambahan tampil di antara metrik dan langkah',
+      (tester) async {
+    final recipe = _sampleWithIngredients();
+    await tester.pumpWidget(_app(recipe));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bahan Tambahan'), findsOneWidget);
+    expect(find.text('Susu UHT 150 ml'), findsOneWidget);
+    expect(find.text('Gula Aren 1.5 sdm'), findsOneWidget);
+    expect(find.text('Kayu Manis'), findsOneWidget);
+    expect(find.text('Panduan Langkah'), findsOneWidget);
+  });
+
+  testWidgets('tanpa bahan → section "Bahan Tambahan" tidak dirender',
+      (tester) async {
+    await tester.pumpWidget(_app(_sample()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bahan Tambahan'), findsNothing);
+  });
 }
+
+BrewRecipe _sampleWithIngredients() => BrewRecipe(
+      recipeId: 'U1',
+      name: 'Kopi Susu Eksperimen',
+      methodId: null,
+      methodName: 'AeroPress Homemade',
+      species: 'Arabica',
+      qualityProfile: 'High',
+      roastContext: 'Light',
+      doseG: 15,
+      waterVolumeMl: 240,
+      source: 'USER',
+      steps: const [
+        BrewStep(
+          stepNo: 1,
+          phase: BrewStepPhase.brew,
+          title: 'Bloom',
+          description: 'Tuang 30 ml',
+        ),
+      ],
+      ingredients: const [
+        RecipeIngredient(name: 'Susu UHT', amount: 150, unit: 'ml'),
+        RecipeIngredient(name: 'Gula Aren', amount: 1.5, unit: 'sdm'),
+        RecipeIngredient(name: 'Kayu Manis'),
+      ],
+    );

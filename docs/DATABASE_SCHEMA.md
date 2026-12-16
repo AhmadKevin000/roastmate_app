@@ -300,6 +300,7 @@ CREATE TABLE user_brew_recipes (
   temperature_c    INTEGER,
   brewing_time_s   INTEGER,
   steps            TEXT,
+  ingredients      JSONB NOT NULL DEFAULT '[]',
   video_url        TEXT,
   notes            TEXT,
   created_at       TEXT NOT NULL
@@ -316,6 +317,12 @@ Catatan:
   `method_id` hilang (mis. akibat reseed KB; lihat `ON DELETE SET NULL`).
 - `steps` (v6): JSON array, shape sama dengan `brew_recipes.steps`
   (`stepNo`, `phase`, `title`, `description?`, `targetTime?`).
+- `ingredients` (C): jsonb array bahan tambahan di luar kopi —
+  `[{"name","amount?","unit?"}]`, `NOT NULL DEFAULT '[]'`. Berbeda dari
+  `steps` (text + `jsonEncode`): kolom ini dikirim sebagai List mentah dan
+  di-parse toleran (List/jsonb, String JSON lama, atau `null` → kosong).
+  Resep KB tidak memakai kolom ini. Jejak kanonik:
+  `supabase/migrations/0003_recipe_ingredients.sql`.
 - `video_url` (v6): link video YouTube (opsional).
 - Tanpa kolom `source`/`is_default` — saat parse ke entity di-mapping
   tetap: `source='USER'`, `isDefault=false`.
