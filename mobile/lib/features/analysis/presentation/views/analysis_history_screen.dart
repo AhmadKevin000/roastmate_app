@@ -44,42 +44,73 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
 
   static const Duration _debounceDuration = Duration(milliseconds: 300);
 
+  /// Jumlah kartu per halaman. Riwayat panjang dimuat bertahap, bukan
+  /// sekaligus (dulu limit 200 tanpa offset → item ke-201 hilang diam-diam).
+  static const int _pageSize = 30;
+
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   Timer? _debounce;
   int _searchGeneration = 0;
 
   String _selectedFilter = 'Semua';
   String _query = '';
 
-  List<AnalysisHistoryItem>? _loadedItems;
+  /// Item yang tampil: halaman baseline yang sudah dimuat, atau hasil
+  /// pencarian (tanpa pagination).
+  List<AnalysisHistoryItem> _items = const [];
   bool _loading = false;
   bool _searchFailed = false;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+
+  /// Total & sebaran species dari `user_stats` — sumber angka header/chip.
+  int _total = 0;
+  Map<String, int> _speciesCounts = const <String, int>{};
 
   /// Gagal memuat riwayat awal dari cloud (bukan kosong, bukan mock).
   bool _loadFailed = false;
 
+  /// Mode daftar lokal (test/mock): tanpa pagination & tanpa cloud.
+  bool get _localMode => widget.items != null;
+
   @override
   void initState() {
     super.initState();
-    if (widget.items == null) _loadItems();
+    if (widget.items != null) {
+      _items = widget.items!;
+      _total = _items.length;
+      _speciesCounts = _countSpecies(_items);
+      return;
+    }
+    _scrollController.addListener(_onScroll);
+    _loadItems();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadItems() async {
+  Future<void> _loadItems({int? limit}) async {
+    final size = limit ?? _pageSize;
     setState(() {
       _loading = true;
       _loadFailed = false;
     });
     try {
-      final history = await ref.read(analysisRepositoryProvider).getHistory();
+      final page = await ref
+          .read(analysisRepositoryProvider)
+          .getHistory(species: _speciesFilter, limit: size);
       if (!mounted) return;
-      setState(() => _loadedItems = history);
+      setState(() {
+        _items = page;
+        _hasMore = page.length == size;
+      });
+      _refreshCounts();
     } catch (e, st) {
       if (!mounted) return;
       // Provider Supabase bisa tidak ter-override (test/env tanpa init) —
@@ -93,18 +124,79 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
       if (!cloudReady) {
         // Dev tanpa kredensial dart-define — mock agar UI tetap tampil.
         debugPrint('[History] cloud nonaktif — memakai data mock. error: $e');
-        setState(() => _loadedItems = mockAnalysisHistory);
+        setState(() {
+          _items = mockAnalysisHistory;
+          _total = _items.length;
+          _speciesCounts = _countSpecies(_items);
+          _hasMore = false;
+        });
         return;
       }
       // Kegagalan nyata (jaringan, RLS, dsb.) — jangan ganti dengan dummy.
       debugPrint('[History] gagal memuat riwayat: $e\n$st');
       setState(() {
-        _loadedItems = const [];
+        _items = const [];
+        _hasMore = false;
         _loadFailed = true;
       });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Angka header/chip dari RPC `user_stats`. Gagal di sini tidak boleh
+  /// menggagalkan daftar — angka terakhir tetap dipakai.
+  Future<void> _refreshCounts() async {
+    try {
+      final counts = await ref.read(analysisRepositoryProvider).getCounts();
+      if (!mounted) return;
+      setState(() {
+        _total = counts.total;
+        _speciesCounts = counts.speciesCounts;
+      });
+    } catch (_) {
+      // biarkan angka sebelumnya
+    }
+  }
+
+  /// Halaman berikutnya saat scroll mendekati akhir daftar.
+  Future<void> _loadMore() async {
+    if (_localMode || _loading || _loadingMore || !_hasMore) return;
+    if (_query.isNotEmpty) return; // hasil pencarian tidak dipaginasi
+    setState(() => _loadingMore = true);
+    try {
+      final page = await ref.read(analysisRepositoryProvider).getHistory(
+            species: _speciesFilter,
+            limit: _pageSize,
+            offset: _items.length,
+          );
+      if (!mounted) return;
+      setState(() {
+        _items = <AnalysisHistoryItem>[..._items, ...page];
+        _hasMore = page.length == _pageSize;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal memuat riwayat lainnya')),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 400) _loadMore();
+  }
+
+  static Map<String, int> _countSpecies(List<AnalysisHistoryItem> items) {
+    final counts = <String, int>{};
+    for (final item in items) {
+      counts[item.species] = (counts[item.species] ?? 0) + 1;
+    }
+    return counts;
   }
 
   /// Ketik → debounce 300 ms → query cloud. Hapus semua teks → daftar
@@ -128,7 +220,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     _searchFailed = false;
     if (_query.isEmpty) return;
     _query = '';
-    if (widget.items != null) {
+    if (_localMode) {
       // Mode daftar lokal (test/mock) — data baseline tidak pernah diganti.
       setState(() {});
       return;
@@ -146,7 +238,8 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
       setState(() {
         _query = query;
         _searchFailed = false;
-        _loadedItems = results;
+        _items = results;
+        _hasMore = false;
       });
     } catch (_) {
       if (!mounted || generation != _searchGeneration) return;
@@ -163,30 +256,33 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
 
   /// Saat query aktif: hasil sudah terfilter species dari RPC — filter lokal
   /// hanya berlaku untuk mode tanpa query (item injected/mock).
-  List<AnalysisHistoryItem> get _filteredItems {
-    final items = _allItems;
-    if (_query.isNotEmpty) return items;
-    if (_selectedFilter == 'Semua') return items;
-    return items.where((item) => item.species == _selectedFilter).toList();
+  List<AnalysisHistoryItem> get _visibleItems {
+    if (!_localMode || _query.isNotEmpty) return _items;
+    if (_selectedFilter == 'Semua') return _items;
+    return _items.where((item) => item.species == _selectedFilter).toList();
   }
 
-  List<AnalysisHistoryItem> get _allItems {
-    if (widget.items != null) return widget.items!;
-    final loaded = _loadedItems;
-    if (loaded != null) return loaded;
-    // Belum selesai memuat (atau gagal tanpa cloud) — mock hanya placeholder
-    // dev; state gagal ditangani lewat [_loadFailed] di build.
-    return mockAnalysisHistory;
+  Map<String, int> get _filterCounts => <String, int>{
+    'Semua': _total,
+    'Arabica': _speciesCounts['Arabica'] ?? 0,
+    'Robusta': _speciesCounts['Robusta'] ?? 0,
+    'Mixed': _speciesCounts['Mixed'] ?? 0,
+  };
+
+  /// Muat ulang halaman yang sudah tampil (bukan reset ke halaman 1) supaya
+  /// posisi scroll tidak melompat setelah kembali dari detail.
+  Future<void> _reloadVisible() async {
+    final size = _items.length < _pageSize ? _pageSize : _items.length;
+    await _loadItems(limit: size);
   }
 
-  Map<String, int> get _filterCounts {
-    final items = _allItems;
-    return {
-      'Semua': items.length,
-      'Arabica': items.where((item) => item.species == 'Arabica').length,
-      'Robusta': items.where((item) => item.species == 'Robusta').length,
-      'Mixed': items.where((item) => item.species == 'Mixed').length,
-    };
+  Future<void> _refreshAfterChange() async {
+    if (_query.isNotEmpty) {
+      await _runSearch(_query);
+    } else {
+      await _reloadVisible();
+    }
+    await _refreshCounts();
   }
 
   Future<void> _openDetail(AnalysisHistoryItem item) async {
@@ -194,7 +290,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     final id = item.detail.analysisId;
     await context.push('/history/${id ?? 'mock'}', extra: item.detail);
     // Rating bisa berubah di Detail — muat ulang agar bintang ikut terbarui.
-    if (mounted && widget.items == null && _query.isEmpty) await _loadItems();
+    if (mounted && !_localMode) await _refreshAfterChange();
   }
 
   /// Hapus satu analisis + children (cascade) lalu muat ulang (v6).
@@ -229,11 +325,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
 
     try {
       await ref.read(analysisRepositoryProvider).deleteAnalysis(id);
-      if (mounted && _query.isNotEmpty) {
-        await _runSearch(_query); // segarkan hasil pencarian.
-      } else {
-        await _loadItems();
-      }
+      if (mounted) await _refreshAfterChange();
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -258,7 +350,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _filteredItems;
+    final items = _visibleItems;
 
     return Scaffold(
       backgroundColor: RoastmateColors.background,
@@ -268,62 +360,126 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  HistoryHeader(
-                    totalItems: _allItems.length,
-                    searchController: _searchController,
-                    onSearchChanged: _onSearchChanged,
-                    onClearSearch: () {
-                      _searchController.clear();
-                      _onSearchChanged('');
-                    },
-                    onExport: _onExportCsv,
+          : CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        HistoryHeader(
+                          totalItems: _total,
+                          searchController: _searchController,
+                          onSearchChanged: _onSearchChanged,
+                          onClearSearch: () {
+                            _searchController.clear();
+                            _onSearchChanged('');
+                          },
+                          onExport: _onExportCsv,
+                        ),
+                        const SizedBox(height: RoastmateSpacing.md),
+                        HistoryFilterBar(
+                          options: _filterOptions,
+                          selected: _selectedFilter,
+                          counts: _filterCounts,
+                          onSelected: _onFilterSelected,
+                        ),
+                        const SizedBox(height: RoastmateSpacing.lg),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: RoastmateSpacing.md),
-                  HistoryFilterBar(
-                    options: _filterOptions,
-                    selected: _selectedFilter,
-                    counts: _filterCounts,
-                    onSelected: (value) =>
-                        setState(() => _selectedFilter = value),
-                  ),
-                  const SizedBox(height: RoastmateSpacing.lg),
-                  if (_searchFailed && _query.isNotEmpty)
-                    const HistoryEmptyState(variant: EmptyStateVariant.offline)
-                  else if (_loadFailed)
+                ),
+                if (_searchFailed && _query.isNotEmpty)
+                  _emptySliver(
+                    const HistoryEmptyState(variant: EmptyStateVariant.offline),
+                  )
+                else if (_loadFailed)
+                  _emptySliver(
                     HistoryEmptyState(
                       variant: EmptyStateVariant.offline,
                       onRetry: _loadItems,
-                    )
-                  else if (items.isEmpty)
+                    ),
+                  )
+                else if (items.isEmpty)
+                  _emptySliver(
                     HistoryEmptyState(
                       variant: _query.isEmpty
                           ? EmptyStateVariant.noData
                           : EmptyStateVariant.noResults,
                       query: _query,
-                    )
-                  else
-                    for (int i = 0; i < items.length; i++) ...[
-                      HistoryCard(
-                        item: items[i],
-                        onTap: () => _openDetail(items[i]),
-                        onDelete: items[i].detail.analysisId == null
-                            ? null
-                            : () => _confirmDelete(items[i]),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: SliverList.builder(
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: RoastmateSpacing.md,
+                          ),
+                          child: HistoryCard(
+                            item: item,
+                            onTap: () => _openDetail(item),
+                            onDelete: item.detail.analysisId == null
+                                ? null
+                                : () => _confirmDelete(item),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (_loadingMore && items.isNotEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: RoastmateSpacing.md,
                       ),
-                      if (i < items.length - 1)
-                        const SizedBox(height: RoastmateSpacing.md),
-                    ],
-                  const SizedBox(height: RoastmateSpacing.xl),
-                  HistoryExportCard(onExport: _onExportCsv),
-                  const SizedBox(height: RoastmateSpacing.xl),
-                ],
-              ),
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: RoastmateSpacing.xl),
+                        HistoryExportCard(onExport: _onExportCsv),
+                        const SizedBox(height: RoastmateSpacing.xl),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
     );
   }
+
+  /// Chip species mengganti sumber data (cloud ikut memfilter), jadi
+  /// pagination direset. Mode daftar lokal tetap difilter di memori.
+  void _onFilterSelected(String value) {
+    if (value == _selectedFilter) return;
+    setState(() => _selectedFilter = value);
+    if (_localMode) return;
+    if (_query.isNotEmpty) {
+      _runSearch(_query);
+    } else {
+      _loadItems();
+    }
+  }
+
+  Widget _emptySliver(Widget child) => SliverPadding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    sliver: SliverToBoxAdapter(child: child),
+  );
 }
