@@ -107,16 +107,33 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     }
   }
 
-  /// Ketik → debounce 300 ms → query cloud. Hapus semua teks → langsung
-  /// reset. Query lama dibatalkan lewat penomoran generasi.
+  /// Ketik → debounce 300 ms → query cloud. Hapus semua teks → daftar
+  /// dikembalikan utuh lewat [_clearSearch]. Query lama dibatalkan lewat
+  /// penomoran generasi.
   void _onSearchChanged(String value) {
     setState(() {});
     _debounce?.cancel();
     if (value.isEmpty) {
-      _query = '';
+      _clearSearch();
       return;
     }
     _debounce = Timer(_debounceDuration, () => _runSearch(value));
+  }
+
+  /// Kosongkan pencarian: batalkan hasil yang masih in-flight, lalu muat
+  /// ulang baseline. Tanpa ini daftar tetap berisi hasil pencarian terakhir
+  /// (terlihat seperti riwayat "hilang").
+  void _clearSearch() {
+    ++_searchGeneration;
+    _searchFailed = false;
+    if (_query.isEmpty) return;
+    _query = '';
+    if (widget.items != null) {
+      // Mode daftar lokal (test/mock) — data baseline tidak pernah diganti.
+      setState(() {});
+      return;
+    }
+    _loadItems();
   }
 
   Future<void> _runSearch(String query) async {
