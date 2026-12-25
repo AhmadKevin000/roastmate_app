@@ -141,7 +141,7 @@ void main() {
     expect(find.byIcon(Icons.stop), findsNothing);
   });
 
-  // FAB tambah resep (v6) — hanya di katalog Seduh, di dalam shell 3-tab.
+  // FAB tambah resep (v6) — hanya di katalog Seduh, di dalam shell 4-tab.
   Widget shellApp({String initial = '/brewing'}) => ProviderScope(
         overrides: [
           brewingRepositoryProvider
@@ -161,6 +161,10 @@ void main() {
                   GoRoute(
                     path: '/history',
                     builder: (context, state) => const Text('Analisis'),
+                  ),
+                  GoRoute(
+                    path: '/guide',
+                    builder: (context, state) => const Text('Panduan'),
                   ),
                   GoRoute(
                     path: '/brewing',
@@ -186,5 +190,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
+  testWidgets('tab Panduan ke-4 membawa ke /guide dengan selectedIndex 2', (
+    tester,
+  ) async {
+    await tester.pumpWidget(shellApp(initial: '/home'));
+    await tester.pumpAndSettle();
+
+    final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(navBar.destinations, hasLength(4));
+    expect(navBar.selectedIndex, 0);
+
+    await tester.tap(find.text('Panduan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      2,
+    );
   });
 }

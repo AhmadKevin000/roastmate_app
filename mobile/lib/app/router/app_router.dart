@@ -7,6 +7,7 @@ import '../../features/auth/presentation/views/profile_screen.dart';
 import '../../features/auth/presentation/views/register_screen.dart';
 import '../../features/analysis/presentation/views/analysis_history_screen.dart';
 import '../../features/brew/presentation/views/brew_catalog_screen.dart';
+import '../../features/brew/presentation/views/recommendation_guide_screen.dart';
 import '../../features/brew/presentation/views/recipe_detail_screen.dart';
 import '../../features/brew/presentation/views/user_recipe_detail_screen.dart';
 import '../../features/brew/presentation/views/user_recipe_form_screen.dart';
@@ -22,11 +23,11 @@ import '../main_shell.dart';
 ///
 /// Route mengikuti `docs/ARCHITECTURE_MOBILE.md` §6:
 /// `/home` · `/scan` · `/result/:analysisId` · `/history` ·
-/// `/history/:analysisId` · `/brewing` · `/brewing/new` ·
+/// `/history/:analysisId` · `/guide` · `/brewing` · `/brewing/new` ·
 /// `/brewing/user/:recipeId` · `/brewing/:methodId`.
 ///
-/// Tiga tab (`/home`, `/history`, `/brewing`) dibungkus [MainShell] (bottom nav).
-/// Scan & detail di-push sebagai layar penuh.
+/// Empat tab (`/home`, `/history`, `/guide`, `/brewing`) dibungkus [MainShell]
+/// (bottom nav). Scan & detail di-push sebagai layar penuh.
 ///
 /// **Auth gate (D-30):** tanpa sesi login, semua route fitur dialihkan ke
 /// `/login`; `/login` & `/register` hanya bisa diakses tanpa sesi. Sesi Supabase
@@ -68,6 +69,10 @@ final GoRouter appRouter = GoRouter(
         GoRoute(
           path: '/history',
           builder: (context, state) => const AnalysisHistoryScreen(),
+        ),
+        GoRoute(
+          path: '/guide',
+          builder: (context, state) => const RecommendationGuideScreen(),
         ),
         GoRoute(
           path: '/brewing',
