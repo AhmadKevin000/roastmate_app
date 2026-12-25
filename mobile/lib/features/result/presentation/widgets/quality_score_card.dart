@@ -99,29 +99,11 @@ class QualityScoreCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: RoastmateSpacing.md),
-          // Chip biji & defect turun ke baris baru bila ruang tidak mencukupi.
+          // Chip defect turun ke baris baru bila ruang tidak mencukupi.
           Wrap(
             spacing: RoastmateSpacing.sm,
             runSpacing: RoastmateSpacing.sm,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: RoastmateColors.terracottaSoft,
-                  borderRadius: BorderRadius.circular(RoastmateRadius.full),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.grain, size: 14, color: RoastmateColors.secondary),
-                    const SizedBox(width: 4),
-                    Text(
-                      "${result.visibleBeans} Biji Terdeteksi",
-                      style: RoastmateText.labelSm.copyWith(color: RoastmateColors.secondary),
-                    ),
-                  ],
-                ),
-              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(

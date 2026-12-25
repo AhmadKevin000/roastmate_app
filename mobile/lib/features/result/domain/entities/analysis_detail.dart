@@ -119,7 +119,6 @@ String buildAnalysisSummary(InspectionResult result) {
     QualityProfile.low => 'Low',
   };
   final text = '${result.batchName} (${result.species}, ${result.roast}): '
-      '${result.visibleBeans} biji, '
       'defect rate ${(result.defectRate * 100).toStringAsFixed(1)}%, '
       'skor ${result.qualityScore}/100 ($profile).';
 
