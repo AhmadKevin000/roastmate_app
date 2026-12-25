@@ -134,14 +134,8 @@ class HistoryCard extends StatelessWidget {
                     const Divider(color: RoastmateColors.borderDefault, height: 1),
                     const SizedBox(height: RoastmateSpacing.md),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        const Icon(Icons.grid_on, size: 14, color: RoastmateColors.iconMuted),
-                        const SizedBox(width: RoastmateSpacing.xs),
-                        Text(
-                          '${item.visibleBeans} biji terlihat',
-                          style: RoastmateText.bodySm.copyWith(color: RoastmateColors.textSecondary),
-                        ),
-                        const Spacer(),
                         Icon(
                           hasDefect ? Icons.warning_amber_rounded : Icons.check_circle_outline,
                           size: 14,

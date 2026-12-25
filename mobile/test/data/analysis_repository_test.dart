@@ -51,6 +51,11 @@ void main() {
     roastUniformity: 0.81,
     roastConfidence: 0.91,
     roastDistribution: const {'Light': 0.8, 'Medium': 0.18, 'Dark': 0.02},
+    speciesDistribution: const {
+      'Arabica': 0.9,
+      'Liberika': 0.05,
+      'Robusta': 0.05,
+    },
   );
 
   setUp(() async {
@@ -126,12 +131,42 @@ void main() {
         item.detail.roastDistribution,
         {'Light': 0.8, 'Medium': 0.18, 'Dark': 0.02},
       );
+      expect(item.detail.speciesDistribution, {
+        'Arabica': 0.9,
+        'Liberika': 0.05,
+        'Robusta': 0.05,
+      });
 
       // payload RPC memakai format kanonik.
       final call = cloud.rpcCalls.singleWhere((c) => c['name'] == 'save_analysis');
       expect(call['p_roast_dist'], isA<String>());
+      expect(call['p_species_dist'], isA<String>());
       expect(call['p_detections'], isA<List>());
       expect((call['p_defects'] as List).first['defect_class'], 'Normal');
+    });
+
+    test('buildSavePayload: species_distribution null → p_species_dist null',
+        () {
+      final result = InspectionResult(
+        batchLabel: 'Batch #001',
+        batchName: 'Tanpa Sebaran',
+        analyzedAgo: '-',
+        qualityScore: 80,
+        visibleBeans: 10,
+        defectCounts: const {DefectClass.normal: 10},
+        species: 'Mixed',
+        roast: 'Medium',
+        summaryText: '',
+        alternatives: const [],
+        detections: const [],
+        modelVersion: '-',
+      );
+      final payload = repo.buildSavePayload(
+        result,
+        createdAt: DateTime(2025, 3, 12),
+        uuid: 'uuid-x',
+      );
+      expect(payload['p_species_dist'], isNull);
     });
 
     test('detections roundtrip lossless (kunci pendek, d lowercase)', () async {
@@ -312,7 +347,7 @@ void main() {
 
       expect(detail.summaryText, contains('Mandheling Honey Anaerob'));
       expect(detail.summaryText, contains('Arabica, Light'));
-      expect(detail.summaryText, contains('28 biji'));
+      expect(detail.summaryText, isNot(contains('biji')));
       expect(detail.summaryText, contains('skor 86/100 (High)'));
       expect(detail.summaryText, contains('Defect dominan: Quaker'));
 

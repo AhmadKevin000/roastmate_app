@@ -37,5 +37,8 @@ InspectionResult buildResultFromTemplate(
     roastUniformity: template.roastUniformity,
     roastConfidence: template.roastConfidence,
     roastDistribution: template.roastDistribution,
+    speciesDistribution: template.speciesDistribution.isEmpty
+        ? null
+        : template.speciesDistribution,
   );
 }

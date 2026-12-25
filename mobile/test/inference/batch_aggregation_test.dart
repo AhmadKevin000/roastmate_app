@@ -56,6 +56,35 @@ void main() {
 
       expect(summary.species, kSpeciesMixed);
     });
+
+    test('menyimpan sebaran species ternormalisasi (estimasi Mixed)', () {
+      final summary = aggregateBatch([
+        _bean(
+          species: const [0.4, 0.3, 0.3],
+          roast: const [0, 1, 0, 0],
+          defect: const [1, 0, 0, 0],
+        ),
+        _bean(
+          species: const [0.2, 0.4, 0.4],
+          roast: const [0, 1, 0, 0],
+          defect: const [1, 0, 0, 0],
+        ),
+      ]);
+
+      expect(summary.species, kSpeciesMixed);
+      expect(summary.speciesDistribution.keys.toSet(), {
+        'Arabica',
+        'Liberika',
+        'Robusta',
+      });
+      expect(summary.speciesDistribution['Arabica'], closeTo(0.3, 1e-9));
+      expect(summary.speciesDistribution['Liberika'], closeTo(0.35, 1e-9));
+      expect(summary.speciesDistribution['Robusta'], closeTo(0.35, 1e-9));
+      expect(
+        summary.speciesDistribution.values.reduce((a, b) => a + b),
+        closeTo(1, 1e-9),
+      );
+    });
   });
 
   group('aggregateBatch — roast', () {
@@ -186,6 +215,7 @@ void main() {
 
       expect(summary.visibleBeans, 0);
       expect(summary.species, kSpeciesMixed);
+      expect(summary.speciesDistribution, isEmpty);
       expect(summary.defectRate, 0);
       expect(summary.detections, isEmpty);
     });

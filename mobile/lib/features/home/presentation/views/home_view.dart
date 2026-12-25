@@ -468,40 +468,19 @@ class HomePage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.grid_on,
-                              size: 12,
-                              color: _neutral,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${item.visibleBeans} biji terlihat',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: _neutral,
-                              ),
-                            ),
-                          ],
+                        const Text(
+                          'Skor: ',
+                          style: TextStyle(fontSize: 12, color: _neutral),
                         ),
-                        Row(
-                          children: [
-                            const Text(
-                              'Skor: ',
-                              style: TextStyle(fontSize: 12, color: _neutral),
-                            ),
-                            Text(
-                              '${item.qualityScore}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: _primary,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          '${item.qualityScore}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: _primary,
+                            fontSize: 14,
+                          ),
                         ),
                       ],
                     ),

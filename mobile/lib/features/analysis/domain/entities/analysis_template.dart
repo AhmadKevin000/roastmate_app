@@ -16,6 +16,7 @@ class AnalysisTemplate {
     required this.roast,
     required this.roastConfidence,
     required this.roastDistribution,
+    this.speciesDistribution = const <String, double>{},
     required this.visibleBeans,
     required this.defectCounts,
     required this.shapeUniformity,
@@ -38,6 +39,9 @@ class AnalysisTemplate {
 
   /// Sebaran roast per biji, mis. `{'Light': 0.8, 'Medium': 0.2}`.
   final Map<String, double> roastDistribution;
+
+  /// Estimasi sebaran jenis biji untuk template `Mixed` (opsional).
+  final Map<String, double> speciesDistribution;
 
   /// Jumlah biji terlihat di foto.
   final int visibleBeans;
@@ -67,6 +71,7 @@ class AnalysisTemplate {
     });
 
     final distRaw = map['roast_distribution'] as Map<String, dynamic>;
+    final speciesDistRaw = map['species_distribution'] as Map<String, dynamic>?;
 
     return AnalysisTemplate(
       id: map['id'] as String,
@@ -76,6 +81,12 @@ class AnalysisTemplate {
       roastDistribution: <String, double>{
         for (final e in distRaw.entries) e.key: (e.value as num).toDouble(),
       },
+      speciesDistribution: speciesDistRaw == null
+          ? const <String, double>{}
+          : <String, double>{
+              for (final e in speciesDistRaw.entries)
+                e.key: (e.value as num).toDouble(),
+            },
       visibleBeans: (map['visible_beans'] as num).toInt(),
       defectCounts: counts,
       shapeUniformity: (map['shape_uniformity'] as num).toDouble(),

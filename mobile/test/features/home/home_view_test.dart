@@ -112,7 +112,7 @@ void main() {
     // Kartu terakhir memakai nama & skor dari baris database.
     expect(find.text('Gayo Natural Anaerob'), findsOneWidget);
     expect(find.text('Temanggung Fine Robusta'), findsOneWidget);
-    expect(find.text('32 biji terlihat'), findsOneWidget);
+    expect(find.textContaining('biji terlihat'), findsNothing);
     expect(find.text('88'), findsOneWidget);
     expect(find.text('12 Mar, 10:24 • Arabica'), findsOneWidget);
 

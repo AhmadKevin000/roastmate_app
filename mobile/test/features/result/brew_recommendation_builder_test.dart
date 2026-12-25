@@ -138,7 +138,7 @@ void main() {
     test('satu kalimat deterministic + klause defect dominan', () {
       expect(
         buildAnalysisSummary(fixture()),
-        'Mandheling Honey Anaerob (Arabica, Light): 28 biji, '
+        'Mandheling Honey Anaerob (Arabica, Light): '
         'defect rate 3.6%, skor 86/100 (High). Defect dominan: Quaker.',
       );
     });
@@ -152,7 +152,7 @@ void main() {
             defectCounts: const {DefectClass.normal: 30},
           ),
         ),
-        'Mandheling Honey Anaerob (Arabica, Light): 30 biji, '
+        'Mandheling Honey Anaerob (Arabica, Light): '
         'defect rate 0.0%, skor 100/100 (High).',
       );
     });

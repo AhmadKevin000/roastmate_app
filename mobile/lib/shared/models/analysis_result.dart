@@ -49,6 +49,11 @@ class InspectionResult {
   /// Sebaran roast per biji, mis. `{'Light': 0.8, 'Medium': 0.2}`.
   final Map<String, double>? roastDistribution;
 
+  /// Estimasi sebaran jenis biji (rata-rata probabilitas model), mis.
+  /// `{'Arabica': 0.5, 'Robusta': 0.35, 'Liberika': 0.15}`. Null untuk data
+  /// lama yang belum menyimpan kolom `species_distribution`.
+  final Map<String, double>? speciesDistribution;
+
   /// Nilai `defect_rate` yang tersimpan di cloud. Bila ada, dipakai apa adanya;
   /// hasil baru tetap memakai hitungan keras dari [defectCounts].
   final double? storedDefectRate;
@@ -74,6 +79,7 @@ class InspectionResult {
     this.roastUniformity = 0,
     this.roastConfidence,
     this.roastDistribution,
+    this.speciesDistribution,
     this.storedDefectRate,
   });
 
@@ -100,6 +106,7 @@ class InspectionResult {
     double? roastUniformity,
     double? roastConfidence,
     Map<String, double>? roastDistribution,
+    Map<String, double>? speciesDistribution,
     double? storedDefectRate,
   }) {
     return InspectionResult(
@@ -123,6 +130,7 @@ class InspectionResult {
       roastUniformity: roastUniformity ?? this.roastUniformity,
       roastConfidence: roastConfidence ?? this.roastConfidence,
       roastDistribution: roastDistribution ?? this.roastDistribution,
+      speciesDistribution: speciesDistribution ?? this.speciesDistribution,
       storedDefectRate: storedDefectRate ?? this.storedDefectRate,
     );
   }

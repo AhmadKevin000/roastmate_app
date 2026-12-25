@@ -195,6 +195,10 @@ Catatan: daftar kelas DS004 disempurnakan di **D-19** — `normal`→`healthy`; 
 
 ## D-15 — Species tanpa sebaran & confidence
 
+> **Revisi sebagian oleh D-34:** kolom `species_distribution` dikembalikan
+> khusus untuk tampilan **estimasi komposisi `Mixed`** di Detail Inspeksi;
+> `species_confidence` tetap dihapus.
+
 **Konteks:** `analyses` menyimpan `species_distribution` (JSON sebaran per biji) dan `species_confidence`; UI menampilkan rincian sebaran jenis biji yang tidak diperlukan. Permintaan: cukup jenis biji kopi saja.
 
 **Keputusan:**
@@ -672,6 +676,30 @@ karena tidak ada API secret di klien (lihat D-32 poin 4).
 Aset yatim dibiarkan; biaya storage dianggap dapat diterima untuk skala lokal. `public_id`
 tetap disimpan (`analyses.cloudinary_public_id`) supaya cleanup bisa dilakukan
 kemudian lewat skrip server.
+
+---
+
+## D-34 — Komposisi jenis biji `Mixed` (estimasi model) — revisi D-15
+
+**Konteks:** Hasil `species == 'Mixed'` (confidence species < 0.70) ambigu,
+tetapi model sudah punya probabilitas 3 kelas per biji (`Arabica`, `Liberika`,
+`Robusta`) yang dirata-rata di batch. Plan Awal D-15 menghapus
+`species_distribution`; untuk Detail Inspeksi user membutuhkan gambaran
+persentase komposisi.
+
+**Keputusan:**
+
+- `species_distribution` dikembalikan **hanya sebagai estimasi** dari
+  rata-rata probabilitas model yang dinormalisasi (total ≈1); `species_confidence`
+  tetap dihapus (D-15).
+- Dihitung untuk semua batch di `aggregateBatch`, disimpan di cloud lewat
+  `p_species_dist` (migration `0004_species_distribution.sql`, default `null`
+  agar payload offline lama tetap valid).
+- UI hanya menampilkan blok **"KOMPOSISI JENIS BIJI (ESTIMASI)"** saat
+  `species == 'Mixed'` dan datanya ada, dengan catatan *"Estimasi dari
+  confidence model, bukan komposisi laboratorium."* Baris lama (`NULL`)
+  menyembunyikan blok ini (tidak ada backfill).
+- Tidak tampil di Beranda/Riwayat; threshold `Mixed` tetap 0.70.
 
 ---
 
