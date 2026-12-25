@@ -178,6 +178,7 @@ CREATE TABLE analyses (
   roast                 TEXT CHECK (roast IN ('Green','Light','Medium','Dark')),
   roast_confidence      REAL,
   roast_distribution    TEXT,
+  species_distribution  TEXT,
   visible_beans         INTEGER,
   defect_rate           REAL,
   shape_uniformity      REAL,
@@ -204,8 +205,9 @@ Catatan:
 - `model_version` = versi model yang menghasilkan analisis (provenance, mis. `Model CV v2.4`).
 - `image_path` = path foto **di perangkat** atau Cloudinary `secure_url` — di-UPDATE ke URL setelah upload sukses (best-effort, offline-first: gagal/offline tetap path lokal). Thumbnail di list (Beranda/Riwayat) dirender via `AnalysisImage`; URL Cloudinary di-resize dengan transformasi `c_fill` (lihat `ARCHITECTURE_MOBILE.md` §12).
 - Deteksi per-biji (bounding box, confidence) **tidak disimpan** (D-20).
-- `species` = **satu jenis biji kopi dominan** (`Arabica`/`Robusta`/`Liberika`/`Mixed`). Tidak ada kolom sebaran maupun confidence species (D-15).
+- `species` = **satu jenis biji kopi dominan** (`Arabica`/`Robusta`/`Liberika`/`Mixed`), confidence < 0.70 → `Mixed`. Tidak ada kolom `species_confidence` (D-15).
 - `roast_distribution` = JSON agregat batch (mis. `{"Light": 3, "Medium": 19}`), dipakai Beranda & ML §7.
+- `species_distribution` = JSON estimasi sebaran jenis biji (rata-rata probabilitas model 3 kelas, ternormalisasi ≈1; mis. `{"Arabica": 0.6, "Robusta": 0.3, "Liberika": 0.1}`). Dikembalikan **hanya untuk tampilan komposisi `Mixed`** di Detail Inspeksi (revisi D-15 / D-34); `NULL` pada baris lama → blok komposisi disembunyikan.
 - Kolom `name`, `batch_label`, `batch_name`, `model_version`, `image_path`, `annotated_image_path` dijamin eksis pada DB lama oleh migrasi v5 (defensif per kolom — lihat §12).
 - Kolom sync (v7, D-29): `uuid` = UUID v4 kunci identitas lintas device (di-backfill saat pertama sync untuk baris lama); `user_id` = ID user auth (Supabase `auth.users.id`), terisi saat login; `sync_status` = `local` (belum login/tak ikut sync) · `pending` (menunggu dikirim) · `synced` (sudah di cloud); `updated_at` = ISO-8601 untuk audit.
 - Kolom penilaian pribadi (v8, D-31): `personal_rating` = bintang 1–5 yang diisi user di Detail Inspeksi, `NULL` = belum dinilai; `personal_rating_note` = catatan opsional (kosong disimpan `NULL`). Ini penilaian subjektif user, **bukan** bagian quality score dan tidak dipakai rule engine. Kartu Beranda & Riwayat menampilkannya sebagai bintang.
@@ -521,6 +523,7 @@ Alur seed: `JSON → KnowledgeBaseSeeder → SQLite`. Seeding hanya berjalan bil
 | `defect_interpretation` | `counts.Severe` + `analyses.roast` (`underdeveloped`/`overroasted`/`contamination`) | Tidak — diturunkan saat render |
 | `defect_rate`           | hitung saat analisis (snapshot)                                                     | Ya                             |
 | `roast_distribution`    | agregasi batch saat analisis                                                        | Ya (JSON)                      |
+| `species_distribution`  | rata-rata probabilitas species (estimasi; tampil hanya untuk `Mixed`, D-34)         | Ya (JSON, nullable)            |
 
 ---
 
@@ -546,6 +549,7 @@ create table analyses (
   roast                text check (roast in ('Green','Light','Medium','Dark')),
   roast_confidence     real,
   roast_distribution   text,
+  species_distribution text,
   visible_beans        integer,
   defect_rate          real,
   shape_uniformity     real,
