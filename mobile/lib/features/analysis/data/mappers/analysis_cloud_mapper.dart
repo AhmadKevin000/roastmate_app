@@ -13,23 +13,6 @@ InspectionResult analysisRowToResult(
   Map<DefectClass, int> defects,
   DateTime? createdAt,
 ) {
-  // roast_distribution bisa tiba sebagai Map (jsonb), string JSON sekali,
-  // atau string JSON di dalam string (double-encoded dari data lama).
-  Map<String, double>? distribution;
-  try {
-    Object? decoded = row['roast_distribution'];
-    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
-    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
-    if (decoded is Map) {
-      distribution = <String, double>{
-        for (final entry in decoded.entries)
-          entry.key: (entry.value as num).toDouble(),
-      };
-    }
-  } on FormatException {
-    distribution = null;
-  }
-
   return InspectionResult(
     batchLabel: (row['batch_label'] as String?) ?? '-',
     batchName:
@@ -52,9 +35,29 @@ InspectionResult analysisRowToResult(
     sizeUniformity: (row['size_uniformity'] as num?)?.toDouble() ?? 0,
     roastUniformity: (row['roast_uniformity'] as num?)?.toDouble() ?? 0,
     roastConfidence: (row['roast_confidence'] as num?)?.toDouble(),
-    roastDistribution: distribution,
+    roastDistribution: _parseDistribution(row['roast_distribution']),
+    speciesDistribution: _parseDistribution(row['species_distribution']),
     storedDefectRate: (row['defect_rate'] as num?)?.toDouble(),
   );
+}
+
+/// Sebaran bisa tiba sebagai Map (jsonb), string JSON sekali, atau string
+/// JSON di dalam string (double-encoded dari data lama); null/rusak → null.
+Map<String, double>? _parseDistribution(Object? raw) {
+  try {
+    Object? decoded = raw;
+    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
+    if (decoded is String && decoded.isNotEmpty) decoded = jsonDecode(decoded);
+    if (decoded is Map) {
+      return <String, double>{
+        for (final entry in decoded.entries)
+          entry.key as String: (entry.value as num).toDouble(),
+      };
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
 }
 
 /// Payload `p_defects` untuk RPC `save_analysis`.
