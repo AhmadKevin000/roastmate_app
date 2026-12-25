@@ -124,6 +124,13 @@ class QualityScoreCard extends StatelessWidget {
               ),
             ],
           ),
+          if (result.species == 'Mixed' &&
+              (result.speciesDistribution?.isNotEmpty ?? false)) ...[
+            const SizedBox(height: RoastmateSpacing.md),
+            _SpeciesCompositionBlock(
+              distribution: result.speciesDistribution!,
+            ),
+          ],
           const SizedBox(height: RoastmateSpacing.md),
           Text(
             result.summaryText,
@@ -132,5 +139,109 @@ class QualityScoreCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Blok estimasi komposisi jenis biji untuk hasil `Mixed` (revisi D-15).
+class _SpeciesCompositionBlock extends StatelessWidget {
+  final Map<String, double> distribution;
+
+  const _SpeciesCompositionBlock({required this.distribution});
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = distribution.entries.toList()
+      ..sort((a, b) {
+        final byValue = b.value.compareTo(a.value);
+        if (byValue != 0) return byValue;
+        return a.key.compareTo(b.key);
+      });
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(RoastmateSpacing.md),
+      decoration: BoxDecoration(
+        color: RoastmateColors.surfaceContainer,
+        borderRadius: BorderRadius.circular(RoastmateRadius.small),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'KOMPOSISI JENIS BIJI (ESTIMASI)',
+            style: RoastmateText.labelSm.copyWith(
+              color: RoastmateColors.textSecondary,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: RoastmateSpacing.sm),
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(height: RoastmateSpacing.sm),
+            _buildBarRow(entries[i]),
+          ],
+          const SizedBox(height: RoastmateSpacing.sm),
+          Text(
+            'Estimasi dari confidence model, bukan komposisi laboratorium.',
+            style: RoastmateText.bodySm.copyWith(
+              color: RoastmateColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBarRow(MapEntry<String, double> entry) {
+    final value = entry.value.clamp(0.0, 1.0).toDouble();
+    final percent = (entry.value * 100).toStringAsFixed(1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                entry.key,
+                style: RoastmateText.labelMd.copyWith(
+                  color: RoastmateColors.textPrimary,
+                ),
+              ),
+            ),
+            Text(
+              '$percent%',
+              style: RoastmateText.labelMd.copyWith(
+                color: RoastmateColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(RoastmateRadius.full),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: 6,
+            backgroundColor: RoastmateColors.borderDefault,
+            valueColor: AlwaysStoppedAnimation<Color>(
+              _speciesColor(entry.key),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Color _speciesColor(String species) {
+    switch (species) {
+      case 'Arabica':
+        return RoastmateColors.secondary;
+      case 'Robusta':
+        return RoastmateColors.primary;
+      case 'Liberika':
+        return RoastmateColors.tertiary;
+      default:
+        return RoastmateColors.iconMuted;
+    }
   }
 }
