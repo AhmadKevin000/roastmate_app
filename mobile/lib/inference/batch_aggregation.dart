@@ -54,6 +54,7 @@ class BatchSummary {
     required this.roast,
     required this.roastConfidence,
     required this.roastDistribution,
+    required this.speciesDistribution,
     required this.defectCounts,
     required this.defectRate,
     required this.shapeUniformity,
@@ -76,6 +77,10 @@ class BatchSummary {
 
   /// `{'Light': 0.8, 'Medium': 0.2}` (fraksi, jumlah ≈ 1).
   final Map<String, double> roastDistribution;
+
+  /// Estimasi sebaran jenis biji `{'Arabica': 0.5, 'Robusta': 0.3, ...}`
+  /// (rata-rata probabilitas model 3 kelas, fraksi, jumlah ≈ 1).
+  final Map<String, double> speciesDistribution;
 
   final Map<DefectClass, int> defectCounts;
   final double defectRate;
@@ -105,6 +110,7 @@ BatchSummary aggregateBatch(List<BeanPrediction> beans) {
       roast: 'Medium',
       roastConfidence: 0,
       roastDistribution: <String, double>{},
+      speciesDistribution: <String, double>{},
       defectCounts: <DefectClass, int>{
         DefectClass.normal: 0,
         DefectClass.quaker: 0,
@@ -141,6 +147,16 @@ BatchSummary aggregateBatch(List<BeanPrediction> beans) {
     roastDistribution[displayLabelForIndex(kRoastLabels, i)] = share;
   }
 
+  // Sebaran species ternormalisasi per kelas tampilan (estimasi model untuk
+  // tampilan komposisi `Mixed`; label `species` tetap memakai gate 0.70).
+  final speciesTotal = speciesMeans.fold<double>(0, (a, b) => a + b);
+  final speciesDistribution = <String, double>{};
+  for (var i = 0; i < speciesMeans.length; i++) {
+    final share = speciesTotal <= 0 ? 0.0 : speciesMeans[i] / speciesTotal;
+    if (share <= 0) continue;
+    speciesDistribution[displayLabelForIndex(kSpeciesLabels, i)] = share;
+  }
+
   // Hitungan defect = argmax per biji (satu biji satu kelas).
   final defectCounts = <DefectClass, int>{
     DefectClass.normal: 0,
@@ -175,6 +191,7 @@ BatchSummary aggregateBatch(List<BeanPrediction> beans) {
     roast: roast,
     roastConfidence: roastConfidence,
     roastDistribution: roastDistribution,
+    speciesDistribution: speciesDistribution,
     defectCounts: defectCounts,
     defectRate: defectRate,
     shapeUniformity: _aspectUniformity(beans),

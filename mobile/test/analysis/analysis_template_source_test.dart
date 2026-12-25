@@ -90,6 +90,28 @@ void main() {
       );
     });
 
+    test('template Mixed membawa species_distribution ≈ 1; lainnya kosong',
+        () async {
+      final templates = await AnalysisTemplateSource().loadAll();
+      for (final t in templates) {
+        if (t.species != 'Mixed') {
+          expect(t.speciesDistribution, isEmpty, reason: t.id);
+          continue;
+        }
+        expect(t.speciesDistribution, isNotEmpty, reason: t.id);
+        expect(
+          t.speciesDistribution.keys.toSet(),
+          {'Arabica', 'Robusta', 'Liberika'},
+          reason: t.id,
+        );
+        final total = t.speciesDistribution.values.fold<double>(
+          0,
+          (a, b) => a + b,
+        );
+        expect(total, closeTo(1, 1e-9), reason: t.id);
+      }
+    });
+
     test('pick deterministik dengan seeded RNG & memilih dari daftar', () async {
       final templates = await AnalysisTemplateSource().loadAll();
       final source = AnalysisTemplateSource();

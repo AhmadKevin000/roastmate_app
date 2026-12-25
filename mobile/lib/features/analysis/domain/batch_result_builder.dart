@@ -36,6 +36,7 @@ InspectionResult buildResultFromBatch(
     roastUniformity: summary.roastUniformity,
     roastConfidence: summary.roastConfidence,
     roastDistribution: summary.roastDistribution,
+    speciesDistribution: summary.speciesDistribution,
   );
 
   // summaryText tidak disimpan di DB (D-20) — di-generate dari hasil.

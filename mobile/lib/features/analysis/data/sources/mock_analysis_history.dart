@@ -247,6 +247,11 @@ final List<AnalysisHistoryItem> mockAnalysisHistory = [
       },
       species: 'Mixed',
       roast: 'Medium',
+      speciesDistribution: const {
+        'Arabica': 0.6,
+        'Robusta': 0.3,
+        'Liberika': 0.1,
+      },
       summaryText:
           'Batch campuran Arabica-Robusta dengan defect sedang. Profil rasa seimbang, cocok untuk seduhan harian bergaya tubruk.',
       recommendation: BrewRecommendation(
