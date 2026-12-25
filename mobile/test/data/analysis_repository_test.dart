@@ -347,7 +347,7 @@ void main() {
 
       expect(detail.summaryText, contains('Mandheling Honey Anaerob'));
       expect(detail.summaryText, contains('Arabica, Light'));
-      expect(detail.summaryText, contains('28 biji'));
+      expect(detail.summaryText, isNot(contains('biji')));
       expect(detail.summaryText, contains('skor 86/100 (High)'));
       expect(detail.summaryText, contains('Defect dominan: Quaker'));
 
