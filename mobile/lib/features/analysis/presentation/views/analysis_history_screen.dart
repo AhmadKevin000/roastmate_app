@@ -51,7 +51,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   Timer? _debounce;
-  int _searchGeneration = 0;
+  int _requestGeneration = 0;
 
   String _selectedFilter = 'Semua';
   String _query = '';
@@ -59,6 +59,13 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   /// Item yang tampil: halaman baseline yang sudah dimuat, atau hasil
   /// pencarian (tanpa pagination).
   List<AnalysisHistoryItem> _items = const [];
+
+  /// Cache halaman baseline terakhir untuk filter tertentu supaya clear
+  /// search bisa restore daftar tanpa reload full-page / spinner.
+  List<AnalysisHistoryItem>? _baselineItems;
+  bool _baselineHasMore = false;
+  String _baselineFilter = 'Semua';
+
   bool _loading = false;
   bool _searchFailed = false;
   bool _loadingMore = false;
@@ -96,6 +103,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   }
 
   Future<void> _loadItems({int? limit}) async {
+    final generation = ++_requestGeneration;
     final size = limit ?? _pageSize;
     setState(() {
       _loading = true;
@@ -105,14 +113,19 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
       final page = await ref
           .read(analysisRepositoryProvider)
           .getHistory(species: _speciesFilter, limit: size);
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _items = page;
         _hasMore = page.length == size;
+        if (_query.isEmpty) {
+          _baselineItems = page;
+          _baselineHasMore = _hasMore;
+          _baselineFilter = _selectedFilter;
+        }
       });
       _refreshCounts();
     } catch (e, st) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       // Provider Supabase bisa tidak ter-override (test/env tanpa init) —
       // perlakukan seperti cloud nonaktif.
       bool cloudReady;
@@ -129,6 +142,9 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
           _total = _items.length;
           _speciesCounts = _countSpecies(_items);
           _hasMore = false;
+          _baselineItems = mockAnalysisHistory;
+          _baselineHasMore = false;
+          _baselineFilter = _selectedFilter;
         });
         return;
       }
@@ -140,7 +156,9 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
         _loadFailed = true;
       });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -163,6 +181,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
   Future<void> _loadMore() async {
     if (_localMode || _loading || _loadingMore || !_hasMore) return;
     if (_query.isNotEmpty) return; // hasil pencarian tidak dipaginasi
+    final generation = _requestGeneration;
     setState(() => _loadingMore = true);
     try {
       final page = await ref.read(analysisRepositoryProvider).getHistory(
@@ -170,13 +189,21 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
             limit: _pageSize,
             offset: _items.length,
           );
-      if (!mounted) return;
+      if (!mounted ||
+          generation != _requestGeneration ||
+          _query.isNotEmpty) {
+        return;
+      }
       setState(() {
         _items = <AnalysisHistoryItem>[..._items, ...page];
         _hasMore = page.length == _pageSize;
+        if (_baselineFilter == _selectedFilter) {
+          _baselineItems = _items;
+          _baselineHasMore = _hasMore;
+        }
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Gagal memuat riwayat lainnya')),
       );
@@ -212,29 +239,47 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
     _debounce = Timer(_debounceDuration, () => _runSearch(value));
   }
 
-  /// Kosongkan pencarian: batalkan hasil yang masih in-flight, lalu muat
-  /// ulang baseline. Tanpa ini daftar tetap berisi hasil pencarian terakhir
-  /// (terlihat seperti riwayat "hilang").
+  /// Kosongkan pencarian: batalkan hasil yang masih in-flight, lalu restore
+  /// baseline dari cache (tanpa reload full-page). Bila cache filter belum
+  /// ada, muat ulang baseline; header/search tetap mounted.
   void _clearSearch() {
-    ++_searchGeneration;
+    final hadQuery = _query.isNotEmpty;
+    ++_requestGeneration;
     _searchFailed = false;
-    if (_query.isEmpty) return;
+    if (!hadQuery) {
+      // Tidak ada hasil search yang perlu dibersihkan. Bila list-load baseline
+      // sedang berjalan dan tadi di-invalidate, mulai ulang supaya spinner
+      // tidak menggantung.
+      if (_loading) _loadItems();
+      return;
+    }
     _query = '';
     if (_localMode) {
       // Mode daftar lokal (test/mock) — data baseline tidak pernah diganti.
       setState(() {});
       return;
     }
+    final baseline = _baselineItems;
+    if (baseline != null && _baselineFilter == _selectedFilter) {
+      setState(() {
+        _items = baseline;
+        _hasMore = _baselineHasMore;
+        _loading = false;
+        _loadFailed = false;
+      });
+      return;
+    }
     _loadItems();
   }
 
   Future<void> _runSearch(String query) async {
-    final generation = ++_searchGeneration;
+    final generation = ++_requestGeneration;
+    if (_loading) setState(() => _loading = false);
     try {
       final results = await ref
           .read(analysisRepositoryProvider)
           .search(query: query, species: _speciesFilter);
-      if (!mounted || generation != _searchGeneration) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _query = query;
         _searchFailed = false;
@@ -242,7 +287,7 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
         _hasMore = false;
       });
     } catch (_) {
-      if (!mounted || generation != _searchGeneration) return;
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _query = query;
         _searchFailed = true;
@@ -358,110 +403,113 @@ class _AnalysisHistoryScreenState extends ConsumerState<AnalysisHistoryScreen> {
         subtitle: 'Analisis',
         onSettings: () => context.push('/profile'),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : CustomScrollView(
-              controller: _scrollController,
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        HistoryHeader(
-                          totalItems: _total,
-                          searchController: _searchController,
-                          onSearchChanged: _onSearchChanged,
-                          onClearSearch: () {
-                            _searchController.clear();
-                            _onSearchChanged('');
-                          },
-                          onExport: _onExportCsv,
-                        ),
-                        const SizedBox(height: RoastmateSpacing.md),
-                        HistoryFilterBar(
-                          options: _filterOptions,
-                          selected: _selectedFilter,
-                          counts: _filterCounts,
-                          onSelected: _onFilterSelected,
-                        ),
-                        const SizedBox(height: RoastmateSpacing.lg),
-                      ],
-                    ),
+      body: CustomScrollView(
+        controller: _scrollController,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  HistoryHeader(
+                    totalItems: _total,
+                    searchController: _searchController,
+                    onSearchChanged: _onSearchChanged,
+                    onClearSearch: () {
+                      _searchController.clear();
+                      _onSearchChanged('');
+                    },
+                    onExport: _onExportCsv,
                   ),
-                ),
-                if (_searchFailed && _query.isNotEmpty)
-                  _emptySliver(
-                    const HistoryEmptyState(variant: EmptyStateVariant.offline),
-                  )
-                else if (_loadFailed)
-                  _emptySliver(
-                    HistoryEmptyState(
-                      variant: EmptyStateVariant.offline,
-                      onRetry: _loadItems,
-                    ),
-                  )
-                else if (items.isEmpty)
-                  _emptySliver(
-                    HistoryEmptyState(
-                      variant: _query.isEmpty
-                          ? EmptyStateVariant.noData
-                          : EmptyStateVariant.noResults,
-                      query: _query,
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    sliver: SliverList.builder(
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final item = items[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: RoastmateSpacing.md,
-                          ),
-                          child: HistoryCard(
-                            item: item,
-                            onTap: () => _openDetail(item),
-                            onDelete: item.detail.analysisId == null
-                                ? null
-                                : () => _confirmDelete(item),
-                          ),
-                        );
-                      },
-                    ),
+                  const SizedBox(height: RoastmateSpacing.md),
+                  HistoryFilterBar(
+                    options: _filterOptions,
+                    selected: _selectedFilter,
+                    counts: _filterCounts,
+                    onSelected: _onFilterSelected,
                   ),
-                if (_loadingMore && items.isNotEmpty)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: RoastmateSpacing.md,
-                      ),
-                      child: Center(
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    ),
-                  ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      children: [
-                        const SizedBox(height: RoastmateSpacing.xl),
-                        HistoryExportCard(onExport: _onExportCsv),
-                        const SizedBox(height: RoastmateSpacing.xl),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+                  const SizedBox(height: RoastmateSpacing.lg),
+                ],
+              ),
             ),
+          ),
+          if (_loading)
+            _emptySliver(
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: RoastmateSpacing.xl),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            )
+          else if (_searchFailed && _query.isNotEmpty)
+            _emptySliver(
+              const HistoryEmptyState(variant: EmptyStateVariant.offline),
+            )
+          else if (_loadFailed)
+            _emptySliver(
+              HistoryEmptyState(
+                variant: EmptyStateVariant.offline,
+                onRetry: _loadItems,
+              ),
+            )
+          else if (items.isEmpty)
+            _emptySliver(
+              HistoryEmptyState(
+                variant: _query.isEmpty
+                    ? EmptyStateVariant.noData
+                    : EmptyStateVariant.noResults,
+                query: _query,
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              sliver: SliverList.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: RoastmateSpacing.md,
+                    ),
+                    child: HistoryCard(
+                      item: item,
+                      onTap: () => _openDetail(item),
+                      onDelete: item.detail.analysisId == null
+                          ? null
+                          : () => _confirmDelete(item),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (_loadingMore && items.isNotEmpty)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: RoastmateSpacing.md),
+                child: Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              ),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  const SizedBox(height: RoastmateSpacing.xl),
+                  HistoryExportCard(onExport: _onExportCsv),
+                  const SizedBox(height: RoastmateSpacing.xl),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
