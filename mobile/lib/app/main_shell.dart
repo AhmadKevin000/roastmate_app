@@ -7,7 +7,7 @@ import '../core/widgets/roastmate_bottom_nav.dart';
 import '../features/home/presentation/viewmodels/home_view_model.dart';
 import '../features/scan/data/scan_save_service.dart';
 
-/// Shell navigasi bawah (3 tab) untuk route di dalam `ShellRoute`.
+/// Shell navigasi bawah (4 tab) untuk route di dalam `ShellRoute`.
 ///
 /// Bottom bar memakai komponen bersama [RoastmateBottomNav] (core) agar
 /// konsisten dengan tema; pemilihan tab mengikuti lokasi GoRouter.
@@ -26,6 +26,7 @@ class _MainShellState extends ConsumerState<MainShell>
   static const List<String> _tabLocations = <String>[
     '/home',
     '/history',
+    '/guide',
     '/brewing',
   ];
 
@@ -55,7 +56,8 @@ class _MainShellState extends ConsumerState<MainShell>
   int _indexFor(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
     if (location.startsWith('/history')) return 1;
-    if (location.startsWith('/brewing')) return 2;
+    if (location.startsWith('/guide')) return 2;
+    if (location.startsWith('/brewing')) return 3;
     return 0;
   }
 

@@ -26,6 +26,11 @@ class RoastmateBottomNav extends StatelessWidget {
           label: 'Analisis',
         ),
         NavigationDestination(
+          icon: Icon(Icons.menu_book_outlined),
+          selectedIcon: Icon(Icons.menu_book),
+          label: 'Panduan',
+        ),
+        NavigationDestination(
           icon: Icon(Icons.coffee_outlined),
           selectedIcon: Icon(Icons.coffee),
           label: 'Seduh',

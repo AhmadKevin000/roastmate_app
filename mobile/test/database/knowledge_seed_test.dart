@@ -1,4 +1,4 @@
-// Uji seed KB Plan E: 5 metode, 20 resep, versi 1.3, dan data AeroPress /
+// Uji seed KB Plan E: 5 metode, 20 resep, versi 1.4, dan data AeroPress /
 // Moka Pot / Tubruk-Low sesuai `brewing_knowledge.json`.
 
 import 'package:flutter_test/flutter_test.dart';
@@ -39,7 +39,7 @@ void main() {
     await db.close();
   });
 
-  test('KB terisi 5 metode, 20 resep, 13 tool, versi 1.3', () async {
+  test('KB terisi 5 metode, 20 resep, 13 tool, versi 1.4', () async {
     final repo = BrewingRepositoryImpl(database: db);
 
     expect(await repo.getMethods(), hasLength(5));
@@ -54,7 +54,21 @@ void main() {
       where: 'key = ?',
       whereArgs: [kMetaKbVersion],
     );
-    expect(meta.single['value'], '1.3');
+    expect(meta.single['value'], '1.4');
+  });
+
+  test('semua source resep memakai registri BR001–BR005', () async {
+    final rows = await db.query('brew_recipes', columns: ['recipe_id', 'source']);
+    expect(rows, hasLength(20));
+    const allowed = {'BR001', 'BR002', 'BR003', 'BR004', 'BR005'};
+    for (final row in rows) {
+      expect(
+        allowed.contains(row['source']),
+        isTrue,
+        reason: '${row['recipe_id']} memakai source tidak dikenal: '
+            '${row['source']}',
+      );
+    }
   });
 
   test('AeroPress & Moka Pot punya resep default katalog', () async {

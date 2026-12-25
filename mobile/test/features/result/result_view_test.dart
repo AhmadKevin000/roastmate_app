@@ -48,11 +48,30 @@ void main() {
     await _loadInter();
   });
 
+  final mixedResult = mockInspectionResult.copyWith(
+    species: 'Mixed',
+    speciesDistribution: const {
+      'Arabica': 0.6,
+      'Robusta': 0.3,
+      'Liberika': 0.1,
+    },
+  );
+
   for (final width in const [320.0, 280.0]) {
     testWidgets('QualityScoreCard tanpa overflow @ ${width.toInt()}dp',
         (tester) async {
       await tester.pumpWidget(
         _host(width, QualityScoreCard(result: mockInspectionResult)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'QualityScoreCard Mixed (komposisi) tanpa overflow @ ${width.toInt()}dp',
+        (tester) async {
+      await tester.pumpWidget(
+        _host(width, QualityScoreCard(result: mixedResult)),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -67,4 +86,53 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('chip Biji Terdeteksi hilang; komposisi Mixed tampil', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(390, QualityScoreCard(result: mixedResult)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Biji Terdeteksi'), findsNothing);
+    expect(find.text('KOMPOSISI JENIS BIJI (ESTIMASI)'), findsOneWidget);
+    expect(find.text('Arabica'), findsOneWidget);
+    expect(find.text('60.0%'), findsOneWidget);
+    expect(find.text('Robusta'), findsOneWidget);
+    expect(find.text('30.0%'), findsOneWidget);
+    expect(find.text('Liberika'), findsOneWidget);
+    expect(find.text('10.0%'), findsOneWidget);
+    expect(
+      find.text('Estimasi dari confidence model, bukan komposisi laboratorium.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('komposisi tidak tampil untuk non-Mixed / tanpa sebaran', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(390, QualityScoreCard(result: mixedResult)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('KOMPOSISI JENIS BIJI (ESTIMASI)'), findsOneWidget);
+
+    // Arabica dengan sebaran pun tetap tidak menampilkan blok komposisi.
+    final arabicaWithDist = mockInspectionResult.copyWith(
+      species: 'Arabica',
+      speciesDistribution: const {'Arabica': 1.0},
+    );
+    await tester.pumpWidget(
+      _host(390, QualityScoreCard(result: arabicaWithDist)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('KOMPOSISI JENIS BIJI (ESTIMASI)'), findsNothing);
+
+    // Mixed lama tanpa species_distribution → blok disembunyikan.
+    final mixedWithoutDist = mockInspectionResult.copyWith(species: 'Mixed');
+    await tester.pumpWidget(
+      _host(390, QualityScoreCard(result: mixedWithoutDist)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('KOMPOSISI JENIS BIJI (ESTIMASI)'), findsNothing);
+  });
 }

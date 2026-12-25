@@ -127,6 +127,7 @@ class FakeCloudDataClient implements CloudDataClient {
       'roast': p['p_roast'],
       'roast_confidence': p['p_roast_conf'],
       'roast_distribution': p['p_roast_dist'],
+      'species_distribution': p['p_species_dist'],
       'visible_beans': p['p_visible_beans'],
       'defect_rate': p['p_defect_rate'],
       'shape_uniformity': p['p_shape_uniform'],

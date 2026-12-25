@@ -27,6 +27,7 @@ const BatchSummary _kSummary = BatchSummary(
   roast: 'Light',
   roastConfidence: 0.9,
   roastDistribution: {'Light': 0.8, 'Medium': 0.2},
+  speciesDistribution: {'Arabica': 0.93, 'Liberika': 0.04, 'Robusta': 0.03},
   defectCounts: {
     DefectClass.normal: 26,
     DefectClass.quaker: 1,

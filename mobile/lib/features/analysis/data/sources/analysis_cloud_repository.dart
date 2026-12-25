@@ -102,6 +102,9 @@ class AnalysisRepository {
       'p_roast_dist': result.roastDistribution == null
           ? null
           : jsonEncode(result.roastDistribution),
+      'p_species_dist': result.speciesDistribution == null
+          ? null
+          : jsonEncode(result.speciesDistribution),
       'p_visible_beans': result.visibleBeans,
       'p_defect_rate': result.defectRate,
       'p_shape_uniform': result.shapeUniformity,

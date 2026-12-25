@@ -111,13 +111,14 @@ Result menampilkan: species, roast, quality score, quality profile, ringkasan de
 
 ## 6. Navigasi & Routes
 
-Bottom navigation **3 tab**: Beranda · Analisis · Seduh.
+Bottom navigation **4 tab**: Beranda · Analisis · Panduan · Seduh.
 Scan adalah layar yang di-push dari Beranda (bukan tab).
 
 ```
 BERANDA
  ├── (push) SCAN → RESULT → BREW METHOD DETAIL
  ├── ANALISIS (tab) → RIWAYAT → DETAIL INSPEKSI
+ ├── PANDUAN (tab) → 20 RESEP KB + REFERENSI → DETAIL RESEP
  └── SEDUH (tab) → KATALOG METODE → DETAIL RESEP
 ```
 
@@ -129,11 +130,14 @@ Routes (GoRouter):
 /result/:analysisId
 /history
 /history/:analysisId
+/guide
 /brewing
 /brewing/new
 /brewing/user/:recipeId
 /brewing/:methodId
 ```
+
+`/guide`: tab Panduan — daftar 20 kombinasi resep KB (jenis biji × roast × kualitas → metode seduh) dengan filter lokal dan referensi sumber `BR001`–`BR005` (`brew_source_registry.dart`) yang bisa dibuka lewat `url_launcher`; berada di dalam `ShellRoute` (bottom nav).
 
 `/result/:analysisId` & `/history/:analysisId`: segmen di-`int.tryParse`. Id valid → detail dibaca dari SQLite; segmen non-int (mis. `draft` dari alur scan) → data in-memory dari `state.extra` (fallback, AC-04).
 `/brewing/new`: form tambah resep user (di luar shell — push penuh, seperti `/scan`); resep disimpan di `user_brew_recipes` (Plan 4).
