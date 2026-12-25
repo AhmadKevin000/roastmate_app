@@ -69,28 +69,34 @@ class ResultViewModel extends StateNotifier<ResultState> {
   /// tampilan. Draft (belum ada uuid) hanya mengubah state lokal.
   Future<bool> renameBatch(String name) async {
     final detail = state.content;
-    if (detail == null || name.trim().isEmpty) return false;
+    final trimmed = name.trim();
+    if (detail == null || trimmed.isEmpty) return false;
+
+    final renamedResult = detail.displayResult.copyWith(batchName: trimmed);
+    final optimisticDetail = AnalysisDetail(
+      analysisId: detail.analysisId,
+      result: renamedResult,
+      imagePath: detail.imagePath,
+      recommendation: detail.recommendation,
+      alternatives: detail.alternatives,
+      summaryText: buildAnalysisSummary(renamedResult),
+      personalRating: detail.personalRating,
+      personalRatingNote: detail.personalRatingNote,
+    );
+    state = ResultState.content(optimisticDetail);
+
     final repo = _repository;
     final id = analysisId;
     if (repo != null && id != null && id != 'draft') {
       try {
-        await repo.renameBatch(id, name);
+        await repo.renameBatch(id, trimmed);
       } catch (_) {
+        if (mounted && state.content?.displayResult.batchName == trimmed) {
+          state = ResultState.content(detail);
+        }
         return false;
       }
     }
-    state = ResultState.content(
-      AnalysisDetail(
-        analysisId: detail.analysisId,
-        result: detail.displayResult.copyWith(batchName: name.trim()),
-        imagePath: detail.imagePath,
-        recommendation: detail.recommendation,
-        alternatives: detail.alternatives,
-        summaryText: detail.summaryText,
-        personalRating: detail.personalRating,
-        personalRatingNote: detail.personalRatingNote,
-      ),
-    );
     return true;
   }
 
